@@ -1,0 +1,586 @@
+@model MyLifeHub.Web.Models.WebsiteStudioViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Site Stüdyosu";
+    var draft = Model.State.Draft;
+    var activeLive = Model.ActivePublishedVersion;
+    var trCulture = new CultureInfo("tr-TR");
+    var pendingProposal = Model.PendingProposals.FirstOrDefault();
+}
+
+<div class="mlh-page-header">
+    <div>
+        <h1>Site Stüdyosu</h1>
+        <p class="mlh-muted">Profesyonel profilinizi önizleyin, CV alanlarını düzenleyin ve açık onayınızla yayımlayın.</p>
+    </div>
+    <div class="mlh-header-actions">
+        @if (activeLive is not null)
+        {
+            <span class="mlh-badge">Yayında · v@activeLive.VersionNumber</span>
+            <a href="/p/@activeLive.PublicSlug" target="_blank" rel="noopener" class="mlh-btn-outline">Ziyaretçi görünümü ↗</a>
+        }
+        else
+        {
+            <span class="mlh-badge is-draft">Taslak · Yayında değil</span>
+            <a href="/p/@draft.PublicSlug" target="_blank" rel="noopener" class="mlh-btn-outline" title="Onaylı yayın olmadan ziyaretçiye kapalıdır">Ziyaretçi görünümü</a>
+        }
+        <button type="button" class="mlh-btn-primary" id="openPublishModalBtn">Önizlenen sürümü yayımla</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.FeedbackMessage))
+{
+    <div class="mlh-alert @(Model.IsFeedbackError ? "is-error" : "is-success")" role="status">
+        @Model.FeedbackMessage
+    </div>
+}
+
+<section class="mlh-studio-grid">
+    <!-- SOL SÜTUN: Canlı Profil Önizlemesi + Seçili Çalışmalar + Yayın Geçmişi -->
+    <div class="mlh-studio-left">
+        <!-- Canlı Önizleme Kartı (FR-WEB-02) -->
+        <div class="mlh-preview-card" id="livePreviewCard">
+            <div class="mlh-preview-banner">
+                <div class="mlh-preview-identity">
+                    <div class="mlh-preview-kicker">PROFESYONEL PROFİL · CANLI ÖNİZLEME</div>
+                    <h2 class="mlh-preview-name" id="previewFullName">@(string.IsNullOrWhiteSpace(draft.FullName) ? "Ad Soyad" : draft.FullName)</h2>
+                    <div class="mlh-preview-title" id="previewTitle">@(string.IsNullOrWhiteSpace(draft.ProfessionalTitle) ? "Mesleki unvan" : draft.ProfessionalTitle)</div>
+                    <div class="mlh-preview-contact" id="previewContactLine">
+                        @if (draft.Contact.ShowCity && !string.IsNullOrWhiteSpace(draft.Contact.City))
+                        {
+                            <span>📍 @draft.Contact.City</span>
+                        }
+                        @if (draft.Contact.ShowEmail && !string.IsNullOrWhiteSpace(draft.Contact.PublicEmail))
+                        {
+                            <span>✉ @draft.Contact.PublicEmail</span>
+                        }
+                        @if (draft.Contact.ShowLinkedIn && !string.IsNullOrWhiteSpace(draft.Contact.LinkedInUrl))
+                        {
+                            <span>🔗 LinkedIn</span>
+                        }
+                    </div>
+                </div>
+                <div class="mlh-preview-monogram" aria-hidden="true">
+                    @{
+                        var parts = (draft.FullName ?? "CK").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        var monogram = parts.Length >= 2
+                            ? $"{char.ToUpper(parts[0][0], trCulture)}{char.ToUpper(parts[^1][0], trCulture)}"
+                            : (draft.FullName?.Length >= 2 ? draft.FullName[..2].ToUpper(trCulture) : "CK");
+                    }
+                    @monogram
+                </div>
+            </div>
+
+            <div class="mlh-preview-body">
+                <p class="mlh-preview-bio" id="previewBio">@draft.Biography</p>
+
+                @if (draft.Skills.Count > 0)
+                {
+                    <div class="mlh-preview-section">
+                        <h3>Yetkinlikler</h3>
+                        <div class="mlh-chip-list" id="previewSkills">
+                            @foreach (var skill in draft.Skills)
+                            {
+                                <span class="mlh-chip">@skill</span>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (draft.Experiences.Count > 0)
+                {
+                    <div class="mlh-preview-section">
+                        <h3>Deneyim</h3>
+                        <div class="mlh-timeline" id="previewExperiences">
+                            @foreach (var exp in draft.Experiences)
+                            {
+                                <div class="mlh-timeline-item">
+                                    <div class="mlh-row-title">@exp.Role @if (!string.IsNullOrWhiteSpace(exp.Organization)) { <span class="mlh-muted">· @exp.Organization</span> }</div>
+                                    @if (!string.IsNullOrWhiteSpace(exp.Period))
+                                    {
+                                        <div class="mlh-row-sub">@exp.Period</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(exp.Summary))
+                                    {
+                                        <div class="mlh-row-sub">@exp.Summary</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (draft.Education.Count > 0)
+                {
+                    <div class="mlh-preview-section">
+                        <h3>Eğitim</h3>
+                        <div class="mlh-timeline" id="previewEducation">
+                            @foreach (var edu in draft.Education)
+                            {
+                                <div class="mlh-timeline-item">
+                                    <div class="mlh-row-title">@edu.Institution</div>
+                                    <div class="mlh-row-sub">@edu.Degree @if (!string.IsNullOrWhiteSpace(edu.Period)) { <text>· @edu.Period</text> }</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <div class="mlh-preview-section">
+                    <div class="mlh-section-row">
+                        <h3>Seçili Çalışmalar</h3>
+                        <span class="mlh-pill-draft">@(activeLive is not null ? $"Yayında v{activeLive.VersionNumber}" : "Taslak")</span>
+                    </div>
+                    @if (draft.SelectedWorks.Count == 0)
+                    {
+                        <p class="mlh-muted">Henüz seçili çalışma eklenmedi.</p>
+                    }
+                    else
+                    {
+                        <div class="mlh-list">
+                            @foreach (var work in draft.SelectedWorks)
+                            {
+                                <div class="mlh-work-row">
+                                    <div>
+                                        <div class="mlh-row-title">@work.Title</div>
+                                        <div class="mlh-row-sub">@work.Category @if (!string.IsNullOrWhiteSpace(work.DateLabel)) { <text>· @work.DateLabel</text> }</div>
+                                        @if (!string.IsNullOrWhiteSpace(work.Summary))
+                                        {
+                                            <div class="mlh-row-sub" style="margin-top:4px;">@work.Summary</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(work.SourceReference))
+                                        {
+                                            <div class="mlh-source-tag">
+                                                Kaynak:
+                                                @if (!string.IsNullOrWhiteSpace(work.SourceUrl))
+                                                {
+                                                    <a href="@work.SourceUrl">@work.SourceReference</a>
+                                                }
+                                                else
+                                                {
+                                                    <span>@work.SourceReference</span>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="mlh-work-actions">
+                                        <form asp-action="ToggleSelectedWork" method="post" class="mlh-inline-form">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="workId" value="@work.Id" />
+                                            <input type="hidden" name="isIncluded" value="@(!work.IsIncludedInPublic)" />
+                                            <button type="submit" class="mlh-mini-btn @(work.IsIncludedInPublic ? "is-active" : "")">
+                                                @(work.IsIncludedInPublic ? "Yayında" : "Gizli")
+                                            </button>
+                                        </form>
+                                        <form asp-action="RemoveSelectedWork" method="post" class="mlh-inline-form">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="workId" value="@work.Id" />
+                                            <button type="submit" class="mlh-mini-btn is-danger" title="Kaldır">✕</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="mlh-preview-footer">
+                <div>
+                    @if (activeLive is not null)
+                    {
+                        <span>Son onaylı ziyaretçi unvanı: <strong>@activeLive.ProfessionalTitle</strong> (v@activeLive.VersionNumber)</span>
+                    }
+                    else
+                    {
+                        <span>Taslak onaylanana kadar ziyaretçiye kapalıdır (FR-WEB-04).</span>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(draft.PrivatePhone) || !string.IsNullOrWhiteSpace(draft.PrivateHomeAddress))
+                {
+                    <span class="mlh-privacy-badge" title="Özel CV'deki ev adresi ve telefon yayıma özel CV'de yer almaz">
+                        🔒 Özel telefon & ev adresi yayından gizlendi
+                    </span>
+                }
+            </div>
+        </div>
+
+        <!-- Seçili Çalışma Ekle (FR-WEB-02) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Seçili çalışma ekle</h2>
+                <span class="mlh-muted">Portföy & konuşmalar</span>
+            </div>
+            <form asp-action="AddSelectedWork" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <div class="mlh-field-row">
+                    <div>
+                        <label class="mlh-label" for="workTitle">Başlık</label>
+                        <input id="workTitle" name="Title" class="mlh-input" placeholder="Örn: Açık Veri Mimarisi Raporu" required />
+                    </div>
+                    <div>
+                        <label class="mlh-label" for="workCategory">Tür</label>
+                        <input id="workCategory" name="Category" class="mlh-input" value="Seçili çalışma" />
+                    </div>
+                    <div>
+                        <label class="mlh-label" for="workDate">Tarih</label>
+                        <input id="workDate" name="DateLabel" class="mlh-input" placeholder="Kasım 2026" />
+                    </div>
+                </div>
+                <div>
+                    <label class="mlh-label" for="workSummary">Kısa açıklama</label>
+                    <textarea id="workSummary" name="Summary" class="mlh-textarea" rows="2" placeholder="Çalışmanın kapsamı ve katkınız..."></textarea>
+                </div>
+                <div class="mlh-form-actions">
+                    <button type="submit" class="mlh-btn-outline">+ Çalışmayı taslağa ekle</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Yayın Durumu & Sürüm Geçmişi (FR-WEB-06, FR-WEB-07) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Yayın kontrolü ve sürüm geçmişi</h2>
+                @if (activeLive is not null)
+                {
+                    <form asp-action="Unpublish" method="post" class="mlh-inline-form" onsubmit="return confirm('Siteyi yayından kaldırmak istediğinize emin misiniz? Ziyaretçi sayfası ve CV indirme bağlantısı kapatılacaktır.');">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="mlh-btn-danger-outline">Yayından kaldır</button>
+                    </form>
+                }
+            </div>
+
+            @if (Model.State.PublishedVersions.Count == 0)
+            {
+                <p class="mlh-muted">Henüz onaylı bir yayın sürümü bulunmuyor. Taslağı kontrol ettikten sonra "Önizlenen sürümü yayımla" düğmesini kullanabilirsiniz.</p>
+            }
+            else
+            {
+                <div class="mlh-list">
+                    @foreach (var version in Model.State.PublishedVersions)
+                    {
+                        var isCurrent = Model.State.IsSitePublished && Model.State.ActivePublishedVersionNumber == version.VersionNumber;
+                        <div class="mlh-list-row">
+                            <div>
+                                <div class="mlh-row-title">
+                                    Sürüm v@version.VersionNumber · @version.ProfessionalTitle
+                                    @if (isCurrent)
+                                    {
+                                        <span class="mlh-badge" style="margin-left:6px;padding:2px 8px;font-size:0.74rem;">Aktif Yayın</span>
+                                    }
+                                </div>
+                                <div class="mlh-row-sub">
+                                    @version.PublishedAtUtc.ToLocalTime().ToString("dd MMMM yyyy HH:mm", trCulture)
+                                    @if (!string.IsNullOrWhiteSpace(version.ChangeNote))
+                                    {
+                                        <text> · @version.ChangeNote</text>
+                                    }
+                                </div>
+                            </div>
+                            <div class="mlh-work-actions">
+                                <button type="button" class="mlh-mini-btn" data-preview-version="@version.VersionNumber">Önizle</button>
+                                @if (!isCurrent)
+                                {
+                                    <form asp-action="RepublishVersion" method="post" class="mlh-inline-form" onsubmit="return confirm('Sürüm v@version.VersionNumber yeniden aktif yayın olarak seçilsin mi?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="versionNumber" value="@version.VersionNumber" />
+                                        <button type="submit" class="mlh-mini-btn is-active">Yeniden yayımla</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- SAĞ SÜTUN: CV İçe Aktarma + Profil Formu + Yayın Önerisi + AI Öneri -->
+    <div class="mlh-studio-right">
+        <!-- Profil Bilgileri & CV İçe Aktarma (FR-WEB-01 & FR-WEB-02) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Profil bilgileri</h2>
+                <form asp-action="LoadSampleCv" method="post" class="mlh-inline-form">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="mlh-mini-btn">Örnek CV'yi kullan</button>
+                </form>
+            </div>
+
+            <!-- CV Yükleme Kutusu (FR-WEB-01 & NFR-GUV-02) -->
+            <form asp-action="UploadCv" method="post" enctype="multipart/form-data" class="mlh-upload-box">
+                @Html.AntiForgeryToken()
+                <div class="mlh-upload-title">CV Yükle (PDF / DOCX · en fazla 20 MB)</div>
+                <div class="mlh-upload-row">
+                    <input type="file" name="cvFile" accept=".pdf,.docx" class="mlh-file-input" required />
+                    <button type="submit" class="mlh-btn-outline">CV'yi ayrıştır</button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(draft.SourceCvFileName))
+                {
+                    <div class="mlh-row-sub" style="margin-top:6px;">
+                        Kaynak belge: <strong>@draft.SourceCvFileName</strong>
+                    </div>
+                }
+            </form>
+
+            <!-- Profil Düzenleme Formu (FR-WEB-02 & FR-WEB-05) -->
+            <form asp-action="SaveDraft" method="post" class="mlh-form-grid" id="profileDraftForm">
+                @Html.AntiForgeryToken()
+
+                <div>
+                    <label class="mlh-label" for="FullName">Ad soyad</label>
+                    <input id="FullName" name="FullName" value="@draft.FullName" class="mlh-input" required />
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="ProfessionalTitle">Mesleki unvan</label>
+                    <input id="ProfessionalTitle" name="ProfessionalTitle" value="@draft.ProfessionalTitle" class="mlh-input" />
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="Biography">Biyografi</label>
+                    <textarea id="Biography" name="Biography" class="mlh-textarea" rows="3">@draft.Biography</textarea>
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="PublicSlug">Herkese açık adres (/p/...)</label>
+                    <input id="PublicSlug" name="PublicSlug" value="@draft.PublicSlug" class="mlh-input" placeholder="cihat-kama" />
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="SkillsText">Yetkinlikler (virgülle ayırın)</label>
+                    <input id="SkillsText" name="SkillsText" value="@Model.SkillsText" class="mlh-input" placeholder="C#, ASP.NET Core, Stratejik Planlama" />
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="ExperiencesText">Deneyim (her satır: Görev | Kurum | Dönem | Özet)</label>
+                    <textarea id="ExperiencesText" name="ExperiencesText" class="mlh-textarea" rows="3">@Model.ExperiencesText</textarea>
+                </div>
+
+                <div>
+                    <label class="mlh-label" for="EducationText">Eğitim (her satır: Kurum | Bölüm/Derece | Dönem)</label>
+                    <textarea id="EducationText" name="EducationText" class="mlh-textarea" rows="2">@Model.EducationText</textarea>
+                </div>
+
+                <fieldset class="mlh-fieldset">
+                    <legend>Ziyaretçi iletişim & genel CV ayarları (FR-WEB-05)</legend>
+
+                    <label class="mlh-check-row">
+                        <input type="checkbox" name="ShowEmail" value="true" @(draft.Contact.ShowEmail ? "checked" : "") />
+                        <span>E-postayı göster</span>
+                    </label>
+                    <input name="PublicEmail" value="@draft.Contact.PublicEmail" class="mlh-input" placeholder="ad.soyad@kurum.org" />
+
+                    <label class="mlh-check-row">
+                        <input type="checkbox" name="ShowLinkedIn" value="true" @(draft.Contact.ShowLinkedIn ? "checked" : "") />
+                        <span>LinkedIn bağlantısını göster</span>
+                    </label>
+                    <input name="LinkedInUrl" value="@draft.Contact.LinkedInUrl" class="mlh-input" placeholder="https://linkedin.com/in/..." />
+
+                    <label class="mlh-check-row">
+                        <input type="checkbox" name="ShowCity" value="true" @(draft.Contact.ShowCity ? "checked" : "") />
+                        <span>Şehir bilgisini göster</span>
+                    </label>
+                    <input name="City" value="@draft.Contact.City" class="mlh-input" placeholder="Ankara, Türkiye" />
+
+                    <label class="mlh-check-row">
+                        <input type="checkbox" name="IncludePublicCvDownload" value="true" @(draft.Contact.IncludePublicCvDownload ? "checked" : "") />
+                        <span>Yayıma özel CV indirme bağlantısını aç (özel telefon/adres hariç)</span>
+                    </label>
+                </fieldset>
+
+                <div class="mlh-form-actions">
+                    <button type="submit" class="mlh-btn-outline">Taslağı kaydet</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- YAYIN ÖNERİSİ Kartı (FR-WEB-03 — PDF Sayfa 2 tasarımıyla uyumlu) -->
+        <div class="mlh-proposal-card">
+            <div class="mlh-proposal-kicker">YAYIN ÖNERİSİ (FR-WEB-03)</div>
+            @if (pendingProposal is not null)
+            {
+                <h3 class="mlh-proposal-title">@pendingProposal.Title</h3>
+                <p class="mlh-proposal-desc">
+                    @pendingProposal.RecordType · @pendingProposal.DateLabel — Etkinliğiniz için hazırlanan güncelleme taslağını inceleyin.
+                </p>
+                <div class="mlh-proposal-source">
+                    Kaynak bağlantısı: <a href="@pendingProposal.SourceLink">@pendingProposal.Title</a>
+                </div>
+                <button type="button"
+                        class="mlh-btn-primary"
+                        data-open-proposal
+                        data-record-id="@pendingProposal.Id"
+                        data-record-title="@pendingProposal.SuggestedHeadline"
+                        data-record-summary="@pendingProposal.SuggestedSummary"
+                        data-record-source="@pendingProposal.SourceLink">
+                    Yayın taslağını incele
+                </button>
+            }
+            else
+            {
+                <h3 class="mlh-proposal-title">Bekleyen yayın önerisi yok</h3>
+                <p class="mlh-proposal-desc">Paylaşılabilir olarak işaretlenen tüm kayıtlar taslağa aktarıldı.</p>
+            }
+
+            @if (Model.State.ShareableRecords.Count > 0)
+            {
+                <details class="mlh-details">
+                    <summary>Paylaşılabilir kayıtları yönet (@Model.State.ShareableRecords.Count)</summary>
+                    <div class="mlh-list" style="margin-top:10px;">
+                        @foreach (var rec in Model.State.ShareableRecords)
+                        {
+                            <div class="mlh-list-row" style="background:#fff;">
+                                <div>
+                                    <div class="mlh-row-title">@rec.Title</div>
+                                    <div class="mlh-row-sub">
+                                        @rec.RecordType · @rec.DateLabel ·
+                                        <a href="@rec.SourceLink">Kaynak</a>
+                                        @(rec.IsAppliedToDraft ? " · Taslağa eklendi" : "")
+                                    </div>
+                                </div>
+                                <div class="mlh-work-actions">
+                                    @if (rec.IsShareable)
+                                    {
+                                        <button type="button"
+                                                class="mlh-mini-btn is-active"
+                                                data-open-proposal
+                                                data-record-id="@rec.Id"
+                                                data-record-title="@rec.SuggestedHeadline"
+                                                data-record-summary="@rec.SuggestedSummary"
+                                                data-record-source="@rec.SourceLink">
+                                            İncele
+                                        </button>
+                                    }
+                                    <form asp-action="ToggleShareable" method="post" class="mlh-inline-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="recordId" value="@rec.Id" />
+                                        <input type="hidden" name="isShareable" value="@(!rec.IsShareable)" />
+                                        <button type="submit" class="mlh-mini-btn">@(rec.IsShareable ? "Gizle" : "Paylaş")</button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </details>
+            }
+
+            <details class="mlh-details">
+                <summary>+ Yeni paylaşılabilir proje / konuşma / sertifika ekle</summary>
+                <form asp-action="AddShareableRecord" method="post" class="mlh-form-grid" style="margin-top:10px;">
+                    @Html.AntiForgeryToken()
+                    <input name="Title" class="mlh-input" placeholder="Kayıt başlığı" required />
+                    <div class="mlh-field-row">
+                        <input name="RecordType" class="mlh-input" value="Konuşma / Proje" placeholder="Tür" />
+                        <input name="DateLabel" class="mlh-input" placeholder="Kasım 2026" />
+                    </div>
+                    <textarea name="Description" class="mlh-textarea" rows="2" placeholder="Kısa özet..."></textarea>
+                    <button type="submit" class="mlh-btn-outline">Paylaşılabilir olarak işaretle</button>
+                </form>
+            </details>
+        </div>
+
+        <!-- AI Profil Önerisi Kartı (FR-WEB-08 & NFR-GIZ-01) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Yapay Zekâ Profil Önerisi</h2>
+                <span class="mlh-muted">@(Model.AiConfigured ? "Gemini hazır" : "API anahtarı gerekli")</span>
+            </div>
+            <p class="mlh-muted" style="margin-top:0;">
+                Yalnızca herkese açık taslak alanlarınızı analiz ederek biyografi ve öne çıkarılacak yetkinlik önerileri üretir (özel telefon/adres paylaşılmaz).
+            </p>
+            <button type="button" class="mlh-btn-outline" id="studioAiSuggestBtn">✨ AI ile profil önerisi al</button>
+            <div id="studioAiResponseBox" class="mlh-response-box" hidden></div>
+        </div>
+    </div>
+</section>
+
+<!-- Açık Onaylı Yayın Modalı (FR-WEB-04) -->
+<div class="mlh-modal-backdrop" id="publishConfirmModal" hidden>
+    <div class="mlh-modal" role="dialog" aria-modal="true" aria-labelledby="publishModalTitle">
+        <div class="mlh-modal-header">
+            <div>
+                <h2 id="publishModalTitle">Herkese Açık Sürümü Yayımla</h2>
+                <p class="mlh-muted">Açık onayınız sonrası ziyaretçiler önizlenen yeni sürümü görecektir.</p>
+            </div>
+            <button type="button" class="mlh-close-btn" data-close-modal="publishConfirmModal" aria-label="Kapat">×</button>
+        </div>
+        <div class="mlh-modal-body">
+            <form asp-action="Publish" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <div class="mlh-summary-box">
+                    <div><strong>Ad soyad:</strong> @draft.FullName</div>
+                    <div><strong>Unvan:</strong> @draft.ProfessionalTitle</div>
+                    <div><strong>Ziyaretçi adresi:</strong> <code>/p/@draft.PublicSlug</code></div>
+                    <div><strong>Yayımlanacak çalışma sayısı:</strong> @draft.SelectedWorks.Count(w => w.IsIncludedInPublic)</div>
+                </div>
+                <div>
+                    <label class="mlh-label" for="changeNote">Sürüm notu (isteğe bağlı)</label>
+                    <input id="changeNote" name="changeNote" class="mlh-input" placeholder="Örn: Kamu Verisi Çalıştayı eklendi" />
+                </div>
+                <label class="mlh-check-row">
+                    <input type="checkbox" name="explicitApproval" value="true" required />
+                    <span>Önizlenen sürümün herkese açık profilde yayımlanmasını açıkça onaylıyorum.</span>
+                </label>
+                <div class="mlh-modal-actions" style="gap:8px;">
+                    <button type="button" class="mlh-btn-outline" data-close-modal="publishConfirmModal">Vazgeç</button>
+                    <button type="submit" class="mlh-btn-primary">Onayla ve Yayımla</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Yayın Önerisi İnceleme Modalı (FR-WEB-03) -->
+<div class="mlh-modal-backdrop" id="proposalModal" hidden>
+    <div class="mlh-modal" role="dialog" aria-modal="true" aria-labelledby="proposalModalTitle">
+        <div class="mlh-modal-header">
+            <div>
+                <h2 id="proposalModalTitle">Yayın Güncelleme Taslağı</h2>
+                <p class="mlh-muted">Önerilen metni düzenleyip seçili çalışmalar taslağınıza ekleyebilirsiniz.</p>
+            </div>
+            <button type="button" class="mlh-close-btn" data-close-modal="proposalModal" aria-label="Kapat">×</button>
+        </div>
+        <div class="mlh-modal-body">
+            <form asp-action="ApplyShareable" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input type="hidden" id="proposalRecordId" name="recordId" />
+                <div>
+                    <label class="mlh-label" for="proposalCustomTitle">Önerilen başlık</label>
+                    <input id="proposalCustomTitle" name="customTitle" class="mlh-input" required />
+                </div>
+                <div>
+                    <label class="mlh-label" for="proposalCustomSummary">Önerilen metin</label>
+                    <textarea id="proposalCustomSummary" name="customSummary" class="mlh-textarea" rows="3"></textarea>
+                </div>
+                <div class="mlh-row-sub">
+                    Kaynak etkinlik bağlantısı: <a id="proposalSourceLink" href="#" target="_blank">Kaynağı aç</a>
+                </div>
+                <div class="mlh-modal-actions" style="gap:8px;">
+                    <button type="button" class="mlh-btn-outline" data-close-modal="proposalModal">Kapat</button>
+                    <button type="submit" class="mlh-btn-primary">Taslağa ekle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Sürüm Önizleme Modalı (FR-WEB-07) -->
+<div class="mlh-modal-backdrop" id="versionPreviewModal" hidden>
+    <div class="mlh-modal" role="dialog" aria-modal="true" aria-labelledby="versionPreviewTitle">
+        <div class="mlh-modal-header">
+            <div>
+                <h2 id="versionPreviewTitle">Sürüm Önizleme</h2>
+                <p id="versionPreviewMeta" class="mlh-muted"></p>
+            </div>
+            <button type="button" class="mlh-close-btn" data-close-modal="versionPreviewModal" aria-label="Kapat">×</button>
+        </div>
+        <div class="mlh-modal-body" id="versionPreviewBody">
+            <p class="mlh-muted">Yükleniyor...</p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/website-studio.js" asp-append-version="true"></script>
+}

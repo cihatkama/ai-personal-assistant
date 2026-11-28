@@ -1,0 +1,75 @@
+@model MyLifeHub.Application.Modules.Dashboard.DashboardSummaryDto
+@{
+    ViewData["Title"] = "Bugün";
+}
+
+<section class="mlh-hero">
+    <div class="mlh-hero-content">
+        <div class="mlh-hero-date">@Model.CurrentDate.ToString("dd MMMM yyyy · dddd").ToUpperInvariant()</div>
+        <h1 class="mlh-hero-title">Merhaba, @Model.UserFirstName.</h1>
+        <p class="mlh-hero-subtitle">Günün planını, önemli tarihleri ve bekleyen işleri tek yerden yönetin.</p>
+        <a asp-controller="Calendar" asp-action="Index" class="mlh-hero-btn">Haftamı planla</a>
+    </div>
+</section>
+
+<section class="mlh-kpi-grid">
+    <a asp-controller="Calendar" asp-action="Index" class="mlh-kpi-card">
+        <span class="mlh-kpi-icon">📅</span>
+        <div>
+            <div class="mlh-kpi-value">@Model.WeeklyEventCount etkinlik</div>
+            <div class="mlh-kpi-sub">Bu haftanın takvimi</div>
+        </div>
+    </a>
+    <a asp-controller="Finance" asp-action="Index" class="mlh-kpi-card">
+        <span class="mlh-kpi-icon is-mint">📊</span>
+        <div>
+            <div class="mlh-kpi-value">@Model.MonthlyRenewalCount yenileme bu ay</div>
+            <div class="mlh-kpi-sub">Üyelikleri inceleyin</div>
+        </div>
+    </a>
+    <a asp-controller="Knowledge" asp-action="Index" class="mlh-kpi-card">
+        <span class="mlh-kpi-icon is-amber">🗂️</span>
+        <div>
+            <div class="mlh-kpi-value">Kişisel arşiv</div>
+            <div class="mlh-kpi-sub">Geçmişteki bir kaydı bulun</div>
+        </div>
+    </a>
+</section>
+
+<section class="mlh-two-col">
+    <div class="mlh-card">
+        <div class="mlh-card-header">
+            <h2>Bu haftanın ajandası</h2>
+            <span class="mlh-muted">Taslak görünüm</span>
+        </div>
+        <div class="mlh-list">
+            @foreach (var item in Model.WeeklyAgenda)
+            {
+                <div class="mlh-list-row">
+                    <div>
+                        <div class="mlh-row-title">@item.Title</div>
+                        <div class="mlh-row-sub">@item.TimeLabel · @item.CategoryLabel</div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="mlh-card">
+        <div class="mlh-card-header">
+            <h2>İlgilenilecekler</h2>
+        </div>
+        <div class="mlh-list">
+            @foreach (var action in Model.PendingActions)
+            {
+                <a asp-controller="@action.TargetController" asp-action="Index" class="mlh-list-row is-clickable">
+                    <div>
+                        <div class="mlh-row-title">@action.Title</div>
+                        <div class="mlh-row-sub">@action.Subtitle</div>
+                    </div>
+                    <span class="mlh-arrow">→</span>
+                </a>
+            }
+        </div>
+    </div>
+</section>

@@ -1,0 +1,29 @@
+@model string
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profil Yayında Değil - MyLife HUB</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="mlh-body">
+    <main class="mlh-main">
+        <div class="mlh-container" style="max-width:620px;margin-top:60px;">
+            <div class="mlh-card" style="text-align:center;padding:36px 28px;">
+                <div class="mlh-badge is-draft" style="margin-bottom:14px;">HTTP 404 · Erişime Kapalı</div>
+                <h1 style="margin:0 0 10px;">Bu profil şu anda yayında değil</h1>
+                <p class="mlh-muted">
+                    <code>/p/@Model</code> adresi henüz açık onayla yayımlanmamış veya sahibi tarafından yayından kaldırılmış olabilir.
+                </p>
+                <div style="margin-top:20px;">
+                    <a href="/Website" class="mlh-btn-outline">Site Stüdyosuna Dön</a>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

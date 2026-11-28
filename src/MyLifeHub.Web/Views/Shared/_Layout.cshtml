@@ -1,0 +1,89 @@
+@using Microsoft.Extensions.Options
+@using MyLifeHub.Application.Common.Options
+@inject IOptions<UserProfileOptions> UserProfileOptionsAccessor
+@{
+    var userProfile = UserProfileOptionsAccessor.Value;
+    var userFullName = userProfile.GetDisplayFullName();
+    var userInitials = userProfile.GetInitials();
+    var activeTab = ViewData["ActiveTab"] as string ?? "Home";
+    string TabClass(string tab) => string.Equals(activeTab, tab, StringComparison.OrdinalIgnoreCase)
+        ? "mlh-nav-link is-active"
+        : "mlh-nav-link";
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - @userFullName | MyLife HUB</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="mlh-body">
+    <header class="mlh-header">
+        <div class="mlh-container">
+            <div class="mlh-topbar">
+                <a class="mlh-brand" asp-controller="Home" asp-action="Index">
+                    <span class="mlh-brand-icon" aria-hidden="true">✦</span>
+                    <span class="mlh-brand-text">Kişisel Asistan</span>
+                </a>
+                <div class="mlh-topbar-actions">
+                    <button type="button" class="mlh-ask-btn" id="openAssistantBtn">Asistana sor</button>
+                    <div class="mlh-user-pill">
+                        <span class="mlh-avatar" aria-hidden="true">@userInitials</span>
+                        <span class="mlh-user-name">@userFullName</span>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="mlh-nav" aria-label="Ana Modüller">
+                <a class="@TabClass("Home")" asp-controller="Home" asp-action="Index">Bugün</a>
+                <a class="@TabClass("Website")" asp-controller="Website" asp-action="Index">Web Sitem</a>
+                <a class="@TabClass("Finance")" asp-controller="Finance" asp-action="Index">Finans ve Üyelikler</a>
+                <a class="@TabClass("Social")" asp-controller="Social" asp-action="Index">Aile ve Sosyal Yaşam</a>
+                <a class="@TabClass("Calendar")" asp-controller="Calendar" asp-action="Index">Takvim ve Aktiviteler</a>
+                <a class="@TabClass("Knowledge")" asp-controller="Knowledge" asp-action="Index">Kişisel Bilgi Merkezi</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="mlh-main">
+        <div class="mlh-container">
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="mlh-footer">
+        <div class="mlh-container">
+            <span>MyLife HUB · @userFullName</span>
+            <span>Prototip · Kurgusal veriler</span>
+        </div>
+    </footer>
+
+    <!-- Asistana Sor Modal -->
+    <div class="mlh-modal-backdrop" id="assistantModal" hidden>
+        <div class="mlh-modal" role="dialog" aria-modal="true" aria-labelledby="assistantModalTitle">
+            <div class="mlh-modal-header">
+                <div>
+                    <h2 id="assistantModalTitle">Asistana sor</h2>
+                    <p id="assistantStatusText" class="mlh-muted">Bağlantı durumu kontrol ediliyor...</p>
+                </div>
+                <button type="button" class="mlh-close-btn" id="closeAssistantBtn" aria-label="Kapat">×</button>
+            </div>
+            <div class="mlh-modal-body">
+                <form id="assistantForm" data-module="@activeTab">
+                    <label for="assistantPrompt" class="mlh-label">Sorunuz veya planlama isteğiniz</label>
+                    <textarea id="assistantPrompt" class="mlh-textarea" rows="3"
+                              placeholder="Örn: Bu haftaki yoğun günlerimi nasıl dengeleyebilirim?"></textarea>
+                    <div class="mlh-modal-actions">
+                        <button type="submit" class="mlh-btn-primary" id="assistantSubmitBtn">Gönder</button>
+                    </div>
+                </form>
+                <div id="assistantResponseBox" class="mlh-response-box" hidden></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

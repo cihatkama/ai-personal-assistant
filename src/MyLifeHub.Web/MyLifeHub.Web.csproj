@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\MyLifeHub.Application\MyLifeHub.Application.csproj" />
+    <ProjectReference Include="..\MyLifeHub.Infrastructure\MyLifeHub.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>3281bc05-8edf-455e-8361-83430b313eef</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

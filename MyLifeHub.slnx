@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MyLifeHub.Application/MyLifeHub.Application.csproj" />
+    <Project Path="src/MyLifeHub.Domain/MyLifeHub.Domain.csproj" />
+    <Project Path="src/MyLifeHub.Infrastructure/MyLifeHub.Infrastructure.csproj" />
+    <Project Path="src/MyLifeHub.Web/MyLifeHub.Web.csproj" />
+  </Folder>
+</Solution>

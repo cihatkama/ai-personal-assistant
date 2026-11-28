@@ -1,0 +1,234 @@
+@model MyLifeHub.Domain.Modules.Website.PublishedSiteVersion
+@using System.Globalization
+@{
+    Layout = null;
+    var trCulture = new CultureInfo("tr-TR");
+    var aiConfigured = ViewData["AiConfigured"] as bool? ?? false;
+    var parts = (Model.FullName ?? "CK").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    var monogram = parts.Length >= 2
+        ? $"{char.ToUpper(parts[0][0], trCulture)}{char.ToUpper(parts[^1][0], trCulture)}"
+        : (Model.FullName?.Length >= 2 ? Model.FullName[..2].ToUpper(trCulture) : "CK");
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@Model.FullName — @Model.ProfessionalTitle</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="mlh-body mlh-public-body">
+    <header class="mlh-public-hero">
+        <div class="mlh-container">
+            <div class="mlh-public-hero-inner">
+                <div>
+                    <div class="mlh-hero-date">PROFESYONEL PROFİL · SÜRÜM V@(Model.VersionNumber)</div>
+                    <h1 class="mlh-hero-title">@Model.FullName</h1>
+                    <p class="mlh-public-role">@Model.ProfessionalTitle</p>
+                    <p class="mlh-hero-subtitle" style="max-width:680px;">@Model.Biography</p>
+
+                    <div class="mlh-public-actions">
+                        @if (Model.Contact.IncludePublicCvDownload)
+                        {
+                            <a href="/p/@Model.PublicSlug/cv" class="mlh-hero-btn">⬇ Yayıma Özel CV İndir (.docx)</a>
+                        }
+                        <a href="#visitor-ai" class="mlh-ask-btn" style="text-decoration:none;">✦ Yapay Zekâ Asistanına Sor</a>
+                    </div>
+                </div>
+                <div class="mlh-public-avatar" aria-hidden="true">@monogram</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="mlh-main">
+        <div class="mlh-container mlh-public-grid">
+            <div class="mlh-public-main">
+                @if (Model.Experiences.Count > 0)
+                {
+                    <section class="mlh-card">
+                        <div class="mlh-card-header">
+                            <h2>Mesleki Deneyim</h2>
+                        </div>
+                        <div class="mlh-timeline">
+                            @foreach (var exp in Model.Experiences)
+                            {
+                                <div class="mlh-timeline-item">
+                                    <div class="mlh-row-title">@exp.Role</div>
+                                    <div class="mlh-row-sub">@exp.Organization @if (!string.IsNullOrWhiteSpace(exp.Period)) { <text>· @exp.Period</text> }</div>
+                                    @if (!string.IsNullOrWhiteSpace(exp.Summary))
+                                    {
+                                        <p class="mlh-public-text">@exp.Summary</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </section>
+                }
+
+                @if (Model.SelectedWorks.Count > 0)
+                {
+                    <section class="mlh-card">
+                        <div class="mlh-card-header">
+                            <h2>Seçili Çalışmalar</h2>
+                        </div>
+                        <div class="mlh-list">
+                            @foreach (var work in Model.SelectedWorks.Where(w => w.IsIncludedInPublic))
+                            {
+                                <div class="mlh-list-row">
+                                    <div>
+                                        <div class="mlh-row-title">@work.Title</div>
+                                        <div class="mlh-row-sub">@work.Category @if (!string.IsNullOrWhiteSpace(work.DateLabel)) { <text>· @work.DateLabel</text> }</div>
+                                        @if (!string.IsNullOrWhiteSpace(work.Summary))
+                                        {
+                                            <p class="mlh-public-text">@work.Summary</p>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </section>
+                }
+
+                @if (Model.Education.Count > 0)
+                {
+                    <section class="mlh-card">
+                        <div class="mlh-card-header">
+                            <h2>Eğitim</h2>
+                        </div>
+                        <div class="mlh-timeline">
+                            @foreach (var edu in Model.Education)
+                            {
+                                <div class="mlh-timeline-item">
+                                    <div class="mlh-row-title">@edu.Institution</div>
+                                    <div class="mlh-row-sub">@edu.Degree @if (!string.IsNullOrWhiteSpace(edu.Period)) { <text>· @edu.Period</text> }</div>
+                                </div>
+                            }
+                        </div>
+                    </section>
+                }
+            </div>
+
+            <aside class="mlh-public-side">
+                @if (Model.Skills.Count > 0)
+                {
+                    <section class="mlh-card">
+                        <div class="mlh-card-header">
+                            <h2>Yetkinlikler</h2>
+                        </div>
+                        <div class="mlh-chip-list">
+                            @foreach (var skill in Model.Skills)
+                            {
+                                <span class="mlh-chip">@skill</span>
+                            }
+                        </div>
+                    </section>
+                }
+
+                @if ((Model.Contact.ShowEmail && !string.IsNullOrWhiteSpace(Model.Contact.PublicEmail)) ||
+                     (Model.Contact.ShowLinkedIn && !string.IsNullOrWhiteSpace(Model.Contact.LinkedInUrl)) ||
+                     (Model.Contact.ShowCity && !string.IsNullOrWhiteSpace(Model.Contact.City)))
+                {
+                    <section class="mlh-card">
+                        <div class="mlh-card-header">
+                            <h2>İletişim</h2>
+                        </div>
+                        <div class="mlh-list">
+                            @if (Model.Contact.ShowCity && !string.IsNullOrWhiteSpace(Model.Contact.City))
+                            {
+                                <div class="mlh-row-sub">📍 @Model.Contact.City</div>
+                            }
+                            @if (Model.Contact.ShowEmail && !string.IsNullOrWhiteSpace(Model.Contact.PublicEmail))
+                            {
+                                <div class="mlh-row-sub">✉ <a href="mailto:@Model.Contact.PublicEmail">@Model.Contact.PublicEmail</a></div>
+                            }
+                            @if (Model.Contact.ShowLinkedIn && !string.IsNullOrWhiteSpace(Model.Contact.LinkedInUrl))
+                            {
+                                <div class="mlh-row-sub">🔗 <a href="@Model.Contact.LinkedInUrl" target="_blank" rel="noopener">LinkedIn Profili</a></div>
+                            }
+                        </div>
+                    </section>
+                }
+
+                <!-- FR-WEB-08: Ziyaretçi Yapay Zekâ Asistanı -->
+                <section class="mlh-card mlh-visitor-ai-card" id="visitor-ai">
+                    <div class="mlh-card-header">
+                        <h2>✦ Ziyaretçi AI Asistanı</h2>
+                        <span class="mlh-muted">@(aiConfigured ? "Çevrimiçi" : "Sınırlı mod")</span>
+                    </div>
+                    <p class="mlh-muted" style="margin-top:0;">
+                        @Model.FullName hakkında yalnızca onaylı herkese açık profil verilerine dayanarak soru sorabilir ve iş birliği önerileri alabilirsiniz.
+                    </p>
+
+                    <div class="mlh-quick-prompts">
+                        <button type="button" class="mlh-quick-chip" data-visitor-q="Başlıca uzmanlık alanları ve yetkinlikleri nelerdir?">Uzmanlık alanları?</button>
+                        <button type="button" class="mlh-quick-chip" data-visitor-q="Seçili çalışmaları hakkında kısa bilgi verir misin?">Seçili çalışmalar?</button>
+                        <button type="button" class="mlh-quick-chip" data-visitor-q="Hangi konularda iş birliği veya danışmanlık önerebilirsin?">İş birliği önerileri?</button>
+                    </div>
+
+                    <form id="visitorAiForm" data-slug="@Model.PublicSlug" class="mlh-form-grid" style="margin-top:10px;">
+                        <textarea id="visitorAiQuestion" class="mlh-textarea" rows="3" placeholder="Örn: Hangi projelerde yer aldı?"></textarea>
+                        <button type="submit" class="mlh-btn-primary" id="visitorAiSubmit">Soruyu gönder</button>
+                    </form>
+                    <div id="visitorAiResponse" class="mlh-response-box" hidden></div>
+                </section>
+            </aside>
+        </div>
+    </main>
+
+    <footer class="mlh-footer">
+        <div class="mlh-container">
+            <span>@Model.FullName · Herkese Açık Profesyonel Profil</span>
+            <span>Son güncelleme: @Model.PublishedAtUtc.ToLocalTime().ToString("dd MMMM yyyy HH:mm", trCulture)</span>
+        </div>
+    </footer>
+
+    <script>
+        (() => {
+            const form = document.getElementById("visitorAiForm");
+            const input = document.getElementById("visitorAiQuestion");
+            const submitBtn = document.getElementById("visitorAiSubmit");
+            const responseBox = document.getElementById("visitorAiResponse");
+            if (!form || !input || !submitBtn || !responseBox) return;
+
+            document.querySelectorAll("[data-visitor-q]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    input.value = btn.getAttribute("data-visitor-q") || "";
+                    input.focus();
+                });
+            });
+
+            form.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const question = input.value.trim();
+                if (!question) return;
+
+                submitBtn.disabled = true;
+                responseBox.hidden = false;
+                responseBox.classList.remove("is-error");
+                responseBox.textContent = "Yanıt hazırlanıyor...";
+
+                try {
+                    const slug = form.dataset.slug;
+                    const res = await fetch(`/api/public/site/${encodeURIComponent(slug)}/ask`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ question })
+                    });
+                    const data = await res.json();
+                    if (data.isSuccess) {
+                        responseBox.textContent = data.content;
+                    } else {
+                        responseBox.classList.add("is-error");
+                        responseBox.textContent = data.errorMessage || "Yanıt alınamadı.";
+                    }
+                } catch {
+                    responseBox.classList.add("is-error");
+                    responseBox.textContent = "Sunucuya erişilemedi.";
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
