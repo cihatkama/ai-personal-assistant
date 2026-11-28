@@ -1,12 +1,29 @@
 (() => {
-    // FR-WEB-02: Form alanları değiştikçe canlı önizlemeyi anında güncelle
+    const form = document.getElementById("profileDraftForm");
+    const publishBtn = document.getElementById("openPublishModalBtn");
+    const unsavedBadge = document.getElementById("unsavedChangesBadge");
+
+    // K2: Formda kaydedilmemiş değişiklik varsa yayın butonunu kilitle (önizleme-yayın tutarlılığı)
+    const markDirty = () => {
+        if (unsavedBadge) unsavedBadge.hidden = false;
+        if (publishBtn) {
+            publishBtn.disabled = true;
+            publishBtn.title = "Önce 'Taslağı kaydet' ile değişiklikleri kaydedin (FR-WEB-04).";
+        }
+    };
+
+    if (form) {
+        form.addEventListener("input", markDirty);
+        form.addEventListener("change", markDirty);
+    }
+
+    // FR-WEB-02 & Ö5: Canlı önizleme güncellemeleri
     const bindLiveText = (inputId, previewId, fallback) => {
         const input = document.getElementById(inputId);
         const preview = document.getElementById(previewId);
         if (!input || !preview) return;
         input.addEventListener("input", () => {
-            const val = input.value.trim();
-            preview.textContent = val || fallback;
+            preview.textContent = input.value.trim() || fallback;
         });
     };
 
@@ -18,10 +35,7 @@
     const previewSkills = document.getElementById("previewSkills");
     if (skillsInput && previewSkills) {
         skillsInput.addEventListener("input", () => {
-            const items = skillsInput.value
-                .split(/[,;\n]/)
-                .map(s => s.trim())
-                .filter(Boolean);
+            const items = skillsInput.value.split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
             previewSkills.innerHTML = "";
             items.forEach(skill => {
                 const span = document.createElement("span");
@@ -32,7 +46,37 @@
         });
     }
 
-    // Modal yardımcıları
+    const expInput = document.getElementById("ExperiencesText");
+    const previewExp = document.getElementById("previewExperiences");
+    if (expInput && previewExp) {
+        expInput.addEventListener("input", () => {
+            const lines = expInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            previewExp.innerHTML = lines.map(line => {
+                const p = line.split("|").map(x => x.trim());
+                return `<div class="mlh-timeline-item">
+                    <div class="mlh-row-title">${escapeHtml(p[0] || "")}${p[1] ? ` <span class="mlh-muted">· ${escapeHtml(p[1])}</span>` : ""}</div>
+                    ${p[2] ? `<div class="mlh-row-sub">${escapeHtml(p[2])}</div>` : ""}
+                    ${p[3] ? `<div class="mlh-row-sub">${escapeHtml(p[3])}</div>` : ""}
+                </div>`;
+            }).join("");
+        });
+    }
+
+    const eduInput = document.getElementById("EducationText");
+    const previewEdu = document.getElementById("previewEducation");
+    if (eduInput && previewEdu) {
+        eduInput.addEventListener("input", () => {
+            const lines = eduInput.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            previewEdu.innerHTML = lines.map(line => {
+                const p = line.split("|").map(x => x.trim());
+                return `<div class="mlh-timeline-item">
+                    <div class="mlh-row-title">${escapeHtml(p[0] || "")}</div>
+                    <div class="mlh-row-sub">${escapeHtml(p[1] || "")}${p[2] ? ` · ${escapeHtml(p[2])}` : ""}</div>
+                </div>`;
+            }).join("");
+        });
+    }
+
     const openModal = (id) => {
         const el = document.getElementById(id);
         if (el) el.hidden = false;
@@ -47,7 +91,7 @@
         btn.addEventListener("click", () => closeModal(btn.getAttribute("data-close-modal")));
     });
 
-    ["publishConfirmModal", "proposalModal", "versionPreviewModal"].forEach(id => {
+    ["publishConfirmModal", "proposalModal", "versionPreviewModal", "editWorkModal"].forEach(id => {
         const backdrop = document.getElementById(id);
         if (!backdrop) return;
         backdrop.addEventListener("click", (e) => {
@@ -55,11 +99,29 @@
         });
     });
 
-    // FR-WEB-04: Açık onay modalı
-    const publishBtn = document.getElementById("openPublishModalBtn");
     if (publishBtn) {
-        publishBtn.addEventListener("click", () => openModal("publishConfirmModal"));
+        publishBtn.addEventListener("click", () => {
+            const nameInput = document.getElementById("FullName");
+            const titleInput = document.getElementById("ProfessionalTitle");
+            const slugInput = document.getElementById("PublicSlug");
+            if (nameInput) document.getElementById("publishModalName").textContent = nameInput.value.trim();
+            if (titleInput) document.getElementById("publishModalRole").textContent = titleInput.value.trim();
+            if (slugInput) document.getElementById("publishModalSlug").textContent = "/p/" + (slugInput.value.trim() || "profil");
+            openModal("publishConfirmModal");
+        });
     }
+
+    // Ö5: Seçili Çalışma Düzenleme Modalı
+    document.querySelectorAll("[data-edit-work]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            document.getElementById("editWorkId").value = btn.getAttribute("data-work-id") || "";
+            document.getElementById("editWorkTitle").value = btn.getAttribute("data-work-title") || "";
+            document.getElementById("editWorkCategory").value = btn.getAttribute("data-work-category") || "";
+            document.getElementById("editWorkDate").value = btn.getAttribute("data-work-date") || "";
+            document.getElementById("editWorkSummary").value = btn.getAttribute("data-work-summary") || "";
+            openModal("editWorkModal");
+        });
+    });
 
     // FR-WEB-03: Yayın önerisi inceleme modalı
     document.querySelectorAll("[data-open-proposal]").forEach(btn => {
@@ -116,7 +178,7 @@
         });
     });
 
-    // FR-WEB-08: Site Stüdyosu AI profil önerisi
+    // FR-WEB-08 & K5: Antiforgery token ile AI profil önerisi
     const aiBtn = document.getElementById("studioAiSuggestBtn");
     const aiBox = document.getElementById("studioAiResponseBox");
     if (aiBtn && aiBox) {
@@ -127,7 +189,11 @@
             aiBox.textContent = "Öneriler hazırlanıyor...";
 
             try {
-                const res = await fetch("/Website/SuggestAi", { method: "POST" });
+                const tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+                const headers = {};
+                if (tokenEl) headers["RequestVerificationToken"] = tokenEl.value;
+
+                const res = await fetch("/Website/SuggestAi", { method: "POST", headers });
                 const data = await res.json();
                 if (data.isSuccess) {
                     aiBox.textContent = data.content;

@@ -32,6 +32,13 @@
                         <span class="mlh-avatar" aria-hidden="true">@userInitials</span>
                         <span class="mlh-user-name">@userFullName</span>
                     </div>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <form asp-controller="Account" asp-action="Logout" method="post" class="mlh-inline-form">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="mlh-ask-btn" title="Oturumu kapat">Çıkış</button>
+                        </form>
+                    }
                 </div>
             </div>
 

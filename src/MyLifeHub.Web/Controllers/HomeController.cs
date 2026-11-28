@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MyLifeHub.Application.Common.Options;
@@ -7,6 +8,7 @@ using MyLifeHub.Web.Models;
 
 namespace MyLifeHub.Web.Controllers;
 
+[Authorize]
 public class HomeController : Controller
 {
     private readonly UserProfileOptions _userProfile;

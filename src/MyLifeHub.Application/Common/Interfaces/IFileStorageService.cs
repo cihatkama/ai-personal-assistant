@@ -6,7 +6,7 @@ public sealed record FileUploadResult(
     string? ErrorMessage = null);
 
 /// <summary>
-/// NFR-GUV-02: İzin verilen dosya türü ve 20 MB boyut sınırı doğrulamasıyla yerel dosya depolama.
+/// NFR-GUV-02 & NFR-GIZ-02: İzin verilen dosya türü, 20 MB boyut sınırı ve güvenli silme/okuma ile yerel dosya depolama.
 /// </summary>
 public interface IFileStorageService
 {
@@ -16,4 +16,8 @@ public interface IFileStorageService
         long fileSizeBytes,
         string moduleFolder,
         CancellationToken cancellationToken = default);
+
+    Task<Stream?> OpenReadAsync(string relativePath, CancellationToken cancellationToken = default);
+
+    Task DeleteAsync(string? relativePath, CancellationToken cancellationToken = default);
 }

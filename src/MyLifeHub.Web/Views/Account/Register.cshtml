@@ -1,0 +1,56 @@
+@{
+    Layout = null;
+    var error = ViewData["Error"] as string;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kayıt Ol - MyLife HUB</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="mlh-body">
+    <main class="mlh-main">
+        <div class="mlh-container" style="max-width:440px;margin-top:48px;">
+            <div class="mlh-card">
+                <div style="text-align:center;margin-bottom:20px;">
+                    <div class="mlh-brand-icon" style="width:42px;height:42px;font-size:1.3rem;margin-bottom:8px;">✦</div>
+                    <h1 style="margin:0 0 4px;font-size:1.5rem;">Yeni Hesap</h1>
+                    <p class="mlh-muted" style="margin:0;">Kendi izole MyLife HUB panelinizi oluşturun.</p>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <div class="mlh-alert is-error">@error</div>
+                }
+
+                <form asp-action="Register" method="post" class="mlh-form-grid">
+                    @Html.AntiForgeryToken()
+
+                    <div>
+                        <label class="mlh-label" for="fullName">Ad soyad</label>
+                        <input id="fullName" name="fullName" class="mlh-input" required />
+                    </div>
+
+                    <div>
+                        <label class="mlh-label" for="email">E-posta</label>
+                        <input id="email" name="email" type="email" class="mlh-input" required />
+                    </div>
+
+                    <div>
+                        <label class="mlh-label" for="password">Parola (en az 6 karakter, 1 rakam)</label>
+                        <input id="password" name="password" type="password" class="mlh-input" required />
+                    </div>
+
+                    <button type="submit" class="mlh-btn-primary" style="width:100%;">Kayıt Ol</button>
+                </form>
+
+                <p class="mlh-muted" style="text-align:center;margin:14px 0 0;">
+                    Zaten hesabınız var mı? <a asp-action="Login">Giriş Yap</a>
+                </p>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

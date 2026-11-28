@@ -15,6 +15,11 @@ public sealed class GeminiAiService : IAiAssistantService
     private static List<string>? _cachedDiscoveredModels;
     private static DateTimeOffset _cachedDiscoveredAtUtc = DateTimeOffset.MinValue;
 
+    private static readonly HashSet<string> UnmaskedPublicEmailKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "GenelEposta"
+    };
+
     private readonly HttpClient _httpClient;
     private readonly GeminiOptions _options;
     private readonly UserProfileOptions _userProfile;
@@ -50,13 +55,20 @@ public sealed class GeminiAiService : IAiAssistantService
         var promptBuilder = new StringBuilder();
         promptBuilder.AppendLine(_privacyFilter.SanitizeText(request.UserPrompt));
 
+        // NFR-GIZ-01: FilterAllowedFields ile bloklu anahtarları ele ve izinli alanları maskele (onaylı GenelEposta hariç)
         if (request.AllowedContextFields is { Count: > 0 })
         {
-            promptBuilder.AppendLine();
-            promptBuilder.AppendLine("İzin verilen bağlam:");
-            foreach (var (key, value) in request.AllowedContextFields)
+            var allowedKeys = new HashSet<string>(request.AllowedContextFields.Keys, StringComparer.OrdinalIgnoreCase);
+            var filtered = _privacyFilter.FilterAllowedFields(request.AllowedContextFields, allowedKeys, UnmaskedPublicEmailKeys);
+
+            if (filtered.Count > 0)
             {
-                promptBuilder.AppendLine($"- {key}: {_privacyFilter.SanitizeText(value)}");
+                promptBuilder.AppendLine();
+                promptBuilder.AppendLine("İzin verilen bağlam:");
+                foreach (var (key, value) in filtered)
+                {
+                    promptBuilder.AppendLine($"- {key}: {value}");
+                }
             }
         }
 
@@ -81,36 +93,41 @@ public sealed class GeminiAiService : IAiAssistantService
             }
         };
 
+        var totalBudgetSeconds = Math.Clamp(_options.TotalBudgetSeconds, 10, 60);
+        using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budgetCts.CancelAfter(TimeSpan.FromSeconds(totalBudgetSeconds));
+
         var candidateModels = BuildInitialCandidateModels();
         var triedModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        HttpStatusCode? lastStatusCode = null;
-        var hadTimeout = false;
 
-        // 1) Birincil + yapılandırılmış yedek modelleri dene
-        var firstPass = await TryModelsAsync(candidateModels, triedModels, payload, cancellationToken);
+        // 1) Birincil + yapılandırılmış yedek modelleri toplam süre bütçesi içinde dene
+        var firstPass = await TryModelsAsync(candidateModels, triedModels, payload, budgetCts.Token, cancellationToken);
         if (firstPass.SuccessResponse is not null)
         {
             return firstPass.SuccessResponse;
         }
 
-        lastStatusCode = firstPass.LastStatusCode;
-        hadTimeout = firstPass.HadTimeout;
+        var lastStatusCode = firstPass.LastStatusCode;
+        var hadTimeout = firstPass.HadTimeout;
 
-        // 2) Tümü yoğun/bulunamadı/zaman aşımına uğradıysa API anahtarının erişebildiği modelleri otomatik keşfet
-        var discoveredModels = await DiscoverAvailableFlashModelsAsync(cancellationToken);
-        var remaining = discoveredModels.Where(m => !triedModels.Contains(m)).Take(3).ToList();
-
-        if (remaining.Count > 0)
+        // 2) Süre bütçesi kaldıysa API anahtarının erişebildiği modelleri otomatik keşfet
+        if (!budgetCts.IsCancellationRequested && lastStatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden))
         {
-            _logger.LogInformation("Yedek keşif modelleri deneniyor: {Models}", string.Join(", ", remaining));
-            var secondPass = await TryModelsAsync(remaining, triedModels, payload, cancellationToken);
-            if (secondPass.SuccessResponse is not null)
-            {
-                return secondPass.SuccessResponse;
-            }
+            var discoveredModels = await DiscoverAvailableFlashModelsAsync(budgetCts.Token);
+            var remaining = discoveredModels.Where(m => !triedModels.Contains(m)).Take(2).ToList();
 
-            lastStatusCode ??= secondPass.LastStatusCode;
-            hadTimeout |= secondPass.HadTimeout;
+            if (remaining.Count > 0)
+            {
+                _logger.LogInformation("Yedek keşif modelleri deneniyor: {Models}", string.Join(", ", remaining));
+                var secondPass = await TryModelsAsync(remaining, triedModels, payload, budgetCts.Token, cancellationToken);
+                if (secondPass.SuccessResponse is not null)
+                {
+                    return secondPass.SuccessResponse;
+                }
+
+                lastStatusCode ??= secondPass.LastStatusCode;
+                hadTimeout |= secondPass.HadTimeout;
+            }
         }
 
         var friendlyMessage = lastStatusCode switch
@@ -121,8 +138,8 @@ public sealed class GeminiAiService : IAiAssistantService
                 "Google Gemini istek kotası geçici olarak doldu (HTTP 429). Lütfen kısa bir süre sonra tekrar deneyin.",
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
                 "Google Gemini API anahtarı geçersiz veya yetkisiz (HTTP 401/403). Lütfen API anahtarınızı kontrol edin.",
-            _ when hadTimeout =>
-                "Google Gemini sunucuları zaman aşımına uğradı (yoğunluk kaynaklı). Temel panel işlemleri çalışmaya devam ediyor; lütfen tekrar deneyin.",
+            _ when hadTimeout || budgetCts.IsCancellationRequested =>
+                "Google Gemini sunucuları belirlenen süre içinde yanıt vermedi. Temel panel işlemleri çalışmaya devam ediyor; lütfen tekrar deneyin.",
             _ =>
                 "Yapay zekâ servisine şu anda ulaşılamıyor. Form ve filtre işlemlerini normal şekilde kullanmaya devam edebilirsiniz."
         };
@@ -160,27 +177,41 @@ public sealed class GeminiAiService : IAiAssistantService
         IEnumerable<string> models,
         HashSet<string> triedModels,
         object payload,
-        CancellationToken cancellationToken)
+        CancellationToken budgetToken,
+        CancellationToken callerToken)
     {
         HttpStatusCode? lastStatus = null;
         var hadTimeout = false;
-        var perAttemptSeconds = Math.Clamp(_options.PerAttemptTimeoutSeconds, 5, 45);
+        var perAttemptSeconds = Math.Clamp(_options.PerAttemptTimeoutSeconds, 4, 30);
 
         foreach (var model in models)
         {
+            if (budgetToken.IsCancellationRequested)
+            {
+                hadTimeout = true;
+                break;
+            }
+
             if (!triedModels.Add(model))
             {
                 continue;
             }
 
-            var endpoint = $"{_options.BaseUrl.TrimEnd('/')}/models/{model}:generateContent?key={Uri.EscapeDataString(_options.ApiKey)}";
+            // Güvenlik (Ö9): API anahtarını URL query string yerine x-goog-api-key HTTP başlığında gönder
+            var endpoint = $"{_options.BaseUrl.TrimEnd('/')}/models/{model}:generateContent";
 
-            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(budgetToken);
             attemptCts.CancelAfter(TimeSpan.FromSeconds(perAttemptSeconds));
 
             try
             {
-                using var response = await _httpClient.PostAsJsonAsync(endpoint, payload, attemptCts.Token);
+                using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = JsonContent.Create(payload)
+                };
+                httpRequest.Headers.Add("x-goog-api-key", _options.ApiKey);
+
+                using var response = await _httpClient.SendAsync(httpRequest, attemptCts.Token);
 
                 if (response.IsSuccessStatusCode)
                 {
@@ -202,20 +233,19 @@ public sealed class GeminiAiService : IAiAssistantService
                 }
 
                 lastStatus = response.StatusCode;
-                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
+                var errorBody = await response.Content.ReadAsStringAsync(callerToken);
                 _logger.LogWarning(
                     "Gemini modeli ({Model}) başarısız oldu. Durum: {StatusCode}, Detay: {Body}",
                     model,
                     response.StatusCode,
                     errorBody);
 
-                // Yetki hatasında başka model denemeye gerek yok
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     return (null, response.StatusCode, hadTimeout);
                 }
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
             {
                 hadTimeout = true;
                 _logger.LogWarning(
@@ -247,11 +277,14 @@ public sealed class GeminiAiService : IAiAssistantService
                 return _cachedDiscoveredModels;
             }
 
-            var endpoint = $"{_options.BaseUrl.TrimEnd('/')}/models?key={Uri.EscapeDataString(_options.ApiKey)}";
+            var endpoint = $"{_options.BaseUrl.TrimEnd('/')}/models";
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
 
-            using var response = await _httpClient.GetAsync(endpoint, cts.Token);
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            httpRequest.Headers.Add("x-goog-api-key", _options.ApiKey);
+
+            using var response = await _httpClient.SendAsync(httpRequest, cts.Token);
             if (!response.IsSuccessStatusCode)
             {
                 return [];
@@ -290,7 +323,6 @@ public sealed class GeminiAiService : IAiAssistantService
                 found.Add(shortName);
             }
 
-            // Lite / hızlı modelleri öne al
             var ordered = found
                 .OrderByDescending(m => m.Contains("lite", StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(m => m, StringComparer.OrdinalIgnoreCase)
@@ -298,11 +330,6 @@ public sealed class GeminiAiService : IAiAssistantService
 
             _cachedDiscoveredModels = ordered;
             _cachedDiscoveredAtUtc = DateTimeOffset.UtcNow;
-
-            if (ordered.Count > 0)
-            {
-                _logger.LogInformation("API anahtarıyla erişilebilen Gemini Flash modelleri keşfedildi: {Models}", string.Join(", ", ordered));
-            }
 
             return ordered;
         }

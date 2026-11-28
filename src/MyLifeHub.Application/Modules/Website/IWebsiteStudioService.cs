@@ -48,7 +48,13 @@ public sealed record UpdateProfileDraftRequest(
     string LinkedInUrl,
     bool ShowCity,
     string City,
-    bool IncludePublicCvDownload);
+    bool IncludePublicCvDownload,
+    bool ShareBiography = true,
+    bool ShareExperiences = true,
+    bool ShareEducation = true,
+    bool ShareSkills = true,
+    bool ShareSelectedWorks = true,
+    bool SharePublicContact = true);
 
 public sealed record AddSelectedWorkRequest(
     string Title,
@@ -57,6 +63,13 @@ public sealed record AddSelectedWorkRequest(
     string DateLabel,
     string? SourceReference,
     string? SourceUrl);
+
+public sealed record EditSelectedWorkRequest(
+    Guid WorkId,
+    string Title,
+    string Summary,
+    string Category,
+    string DateLabel);
 
 public sealed record CreateShareableRecordRequest(
     string Title,
@@ -75,16 +88,24 @@ public sealed record VisitorAiAnswerResult(
     string? ErrorMessage = null,
     string? ModelUsed = null);
 
+public sealed record SourceCvDownloadResult(
+    Stream ContentStream,
+    string ContentType,
+    string FileName);
+
 public interface IWebsiteStudioService
 {
     Task<WebsiteStudioState> GetStudioStateAsync(CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> UpdateDraftAsync(UpdateProfileDraftRequest request, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> ImportCvAsync(Stream fileStream, string fileName, long fileSizeBytes, CancellationToken cancellationToken = default);
+    Task<WebsiteOperationResult> DeleteSourceCvAsync(CancellationToken cancellationToken = default);
+    Task<SourceCvDownloadResult?> OpenSourceCvAsync(CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> LoadSampleCvAsync(CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> ToggleShareableRecordAsync(Guid recordId, bool isShareable, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> ApplyShareableRecordToDraftAsync(Guid recordId, string? customTitle, string? customSummary, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> AddShareableRecordAsync(CreateShareableRecordRequest request, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> AddSelectedWorkAsync(AddSelectedWorkRequest request, CancellationToken cancellationToken = default);
+    Task<WebsiteOperationResult> EditSelectedWorkAsync(EditSelectedWorkRequest request, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> ToggleSelectedWorkAsync(Guid workId, bool isIncluded, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> RemoveSelectedWorkAsync(Guid workId, CancellationToken cancellationToken = default);
     Task<WebsiteOperationResult> PublishDraftAsync(string? changeNote, CancellationToken cancellationToken = default);

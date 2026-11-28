@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using MyLifeHub.Application.Common.Interfaces;
 using MyLifeHub.Application.Modules.Website;
 using MyLifeHub.Web.Models;
@@ -7,8 +9,9 @@ namespace MyLifeHub.Web.Controllers;
 
 /// <summary>
 /// Modül 1 (Hafta 1): Web Sitesi ve AI Entegrasyonu (Site Stüdyosu + Ziyaretçi Görünümü)
-/// FR-WEB-01 .. FR-WEB-08
+/// FR-WEB-01 .. FR-WEB-08, NFR-GUV-01/02, NFR-GIZ-01/02
 /// </summary>
+[Authorize]
 public class WebsiteController : Controller
 {
     private readonly IWebsiteStudioService _studioService;
@@ -63,6 +66,27 @@ public class WebsiteController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpGet]
+    public async Task<IActionResult> DownloadSourceCv(CancellationToken cancellationToken)
+    {
+        var result = await _studioService.OpenSourceCvAsync(cancellationToken);
+        if (result is null)
+        {
+            return NotFound("Yüklenmiş kaynak CV dosyası bulunamadı.");
+        }
+
+        return File(result.ContentStream, result.ContentType, result.FileName);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteSourceCv(CancellationToken cancellationToken)
+    {
+        var result = await _studioService.DeleteSourceCvAsync(cancellationToken);
+        SetFeedback(result);
+        return RedirectToAction(nameof(Index));
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> LoadSampleCv(CancellationToken cancellationToken)
@@ -104,6 +128,15 @@ public class WebsiteController : Controller
     public async Task<IActionResult> AddSelectedWork(AddSelectedWorkRequest request, CancellationToken cancellationToken)
     {
         var result = await _studioService.AddSelectedWorkAsync(request, cancellationToken);
+        SetFeedback(result);
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditSelectedWork(EditSelectedWorkRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _studioService.EditSelectedWorkAsync(request, cancellationToken);
         SetFeedback(result);
         return RedirectToAction(nameof(Index));
     }
@@ -172,6 +205,7 @@ public class WebsiteController : Controller
     }
 
     [HttpPost("/Website/SuggestAi")]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> SuggestAi(CancellationToken cancellationToken)
     {
         var result = await _studioService.GetStudioImprovementSuggestionsAsync(cancellationToken);
@@ -185,10 +219,11 @@ public class WebsiteController : Controller
     }
 
     /// <summary>
-    /// FR-WEB-04 / FR-WEB-05 / FR-WEB-06: Herkese açık ziyaretçi görünümü.
-    /// Taslak onaylanmadan veya yayından kaldırıldıktan sonra 404 döner.
+    /// FR-WEB-04 / FR-WEB-05 / FR-WEB-06: Herkese açık ziyaretçi görünümü (M4: no-store cache başlığı).
     /// </summary>
     [HttpGet("/p/{slug}")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> Public(string slug, CancellationToken cancellationToken)
     {
         var live = await _studioService.GetLivePublishedSiteAsync(slug, cancellationToken);
@@ -203,10 +238,11 @@ public class WebsiteController : Controller
     }
 
     /// <summary>
-    /// FR-WEB-05 / FR-WEB-06: Yayıma özel genel CV indirme bağlantısı.
-    /// Özel ev adresi ve telefon numarası bu belgede asla yer almaz.
+    /// FR-WEB-05 / FR-WEB-06: Yayıma özel genel CV indirme bağlantısı (M4: no-store).
     /// </summary>
     [HttpGet("/p/{slug}/cv")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> DownloadPublicCv(string slug, CancellationToken cancellationToken)
     {
         var file = await _studioService.DownloadLivePublicCvAsync(slug, cancellationToken);
@@ -221,14 +257,21 @@ public class WebsiteController : Controller
     public sealed record VisitorQuestionInput(string Question);
 
     /// <summary>
-    /// FR-WEB-08 / NFR-GIZ-01 / NFR-AI-02: Ziyaretçiler için onaylı profil verisine dayalı AI soru-cevap.
+    /// FR-WEB-08 / NFR-GIZ-01 / K5: Ziyaretçi AI soru-cevap (IP bazlı hız sınırlı).
     /// </summary>
     [HttpPost("/api/public/site/{slug}/ask")]
+    [AllowAnonymous]
+    [EnableRateLimiting("VisitorAiPolicy")]
     public async Task<IActionResult> AskVisitorAi(string slug, [FromBody] VisitorQuestionInput input, CancellationToken cancellationToken)
     {
         if (input is null || string.IsNullOrWhiteSpace(input.Question))
         {
             return BadRequest(new { isSuccess = false, errorMessage = "Lütfen bir soru yazın." });
+        }
+
+        if (input.Question.Length > 500)
+        {
+            return BadRequest(new { isSuccess = false, errorMessage = "Soru en fazla 500 karakter olabilir." });
         }
 
         var result = await _studioService.AskVisitorAssistantAsync(slug, input.Question, cancellationToken);

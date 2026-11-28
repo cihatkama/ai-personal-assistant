@@ -1,0 +1,63 @@
+@{
+    Layout = null;
+    var returnUrl = ViewData["ReturnUrl"] as string;
+    var error = ViewData["Error"] as string;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Giriş Yap - MyLife HUB</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="mlh-body">
+    <main class="mlh-main">
+        <div class="mlh-container" style="max-width:440px;margin-top:48px;">
+            <div class="mlh-card">
+                <div style="text-align:center;margin-bottom:20px;">
+                    <div class="mlh-brand-icon" style="width:42px;height:42px;font-size:1.3rem;margin-bottom:8px;">✦</div>
+                    <h1 style="margin:0 0 4px;font-size:1.5rem;">MyLife HUB</h1>
+                    <p class="mlh-muted" style="margin:0;">Kişisel panelinize erişmek için oturum açın.</p>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(error))
+                {
+                    <div class="mlh-alert is-error">@error</div>
+                }
+
+                <form asp-action="Login" method="post" class="mlh-form-grid">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                    <div>
+                        <label class="mlh-label" for="email">E-posta</label>
+                        <input id="email" name="email" type="email" class="mlh-input" value="cihat@mylifehub.local" required />
+                    </div>
+
+                    <div>
+                        <label class="mlh-label" for="password">Parola</label>
+                        <input id="password" name="password" type="password" class="mlh-input" placeholder="Parolanız" required />
+                    </div>
+
+                    <label class="mlh-check-row">
+                        <input type="checkbox" name="rememberMe" value="true" />
+                        <span>Oturumu açık tut</span>
+                    </label>
+
+                    <button type="submit" class="mlh-btn-primary" style="width:100%;">Giriş Yap</button>
+                </form>
+
+                <div class="mlh-summary-box" style="margin-top:16px;font-size:0.82rem;">
+                    <div><strong>Varsayılan Geliştirme Hesabı:</strong></div>
+                    <div>E-posta: <code>cihat@mylifehub.local</code> · Parola: <code>MyLifeHub123!</code></div>
+                </div>
+
+                <p class="mlh-muted" style="text-align:center;margin:14px 0 0;">
+                    Yeni hesap oluşturmak ister misiniz? <a asp-action="Register">Kayıt Ol</a>
+                </p>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

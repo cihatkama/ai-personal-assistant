@@ -13,6 +13,7 @@ public sealed class GeminiOptions
         "gemini-2.0-flash"
     ];
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
-    public int PerAttemptTimeoutSeconds { get; set; } = 15;
-    public int TimeoutSeconds { get; set; } = 60;
+    public int PerAttemptTimeoutSeconds { get; set; } = 12;
+    public int TotalBudgetSeconds { get; set; } = 25;
+    public int TimeoutSeconds { get; set; } = 30;
 }

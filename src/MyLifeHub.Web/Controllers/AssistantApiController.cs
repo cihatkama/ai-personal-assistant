@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MyLifeHub.Application.Common.Interfaces;
 
 namespace MyLifeHub.Web.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/assistant")]
 public sealed class AssistantApiController : ControllerBase

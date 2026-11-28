@@ -1,7 +1,11 @@
 @model MyLifeHub.Domain.Modules.Website.PublishedSiteVersion
 @using System.Globalization
+@using Microsoft.Extensions.Options
+@using MyLifeHub.Application.Common.Options
+@inject IOptions<UserProfileOptions> UserProfileOptionsAccessor
 @{
     Layout = null;
+    var profileOptions = UserProfileOptionsAccessor.Value;
     var trCulture = new CultureInfo("tr-TR");
     var aiConfigured = ViewData["AiConfigured"] as bool? ?? false;
     var parts = (Model.FullName ?? "CK").Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -166,7 +170,7 @@
                     </div>
 
                     <form id="visitorAiForm" data-slug="@Model.PublicSlug" class="mlh-form-grid" style="margin-top:10px;">
-                        <textarea id="visitorAiQuestion" class="mlh-textarea" rows="3" placeholder="Örn: Hangi projelerde yer aldı?"></textarea>
+                        <textarea id="visitorAiQuestion" class="mlh-textarea" rows="3" maxlength="500" placeholder="Örn: Hangi projelerde yer aldı? (en fazla 500 karakter)"></textarea>
                         <button type="submit" class="mlh-btn-primary" id="visitorAiSubmit">Soruyu gönder</button>
                     </form>
                     <div id="visitorAiResponse" class="mlh-response-box" hidden></div>
@@ -178,7 +182,7 @@
     <footer class="mlh-footer">
         <div class="mlh-container">
             <span>@Model.FullName · Herkese Açık Profesyonel Profil</span>
-            <span>Son güncelleme: @Model.PublishedAtUtc.ToLocalTime().ToString("dd MMMM yyyy HH:mm", trCulture)</span>
+            <span>Son güncelleme: @profileOptions.FormatLocalDateTime(Model.PublishedAtUtc) (Europe/Istanbul)</span>
         </div>
     </footer>
 

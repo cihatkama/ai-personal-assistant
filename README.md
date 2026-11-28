@@ -33,7 +33,14 @@ ai-personal-assistant/
      ```powershell
      dotnet watch run --project src/MyLifeHub.Web/MyLifeHub.Web.csproj
      ```
-4. Tarayıcıda `http://localhost:5214` adresini açın.
+4. Tarayıcıda `http://localhost:5214` adresini açın ve varsayılan geliştirme hesabıyla giriş yapın:
+   - **E-posta:** `cihat@mylifehub.local`
+   - **Parola:** `MyLifeHub123!`
+   - Yeni hesap açmak için `/Account/Register` sayfasını kullanabilirsiniz.
+5. Otomatik testleri çalıştırmak için:
+   ```powershell
+   dotnet test tests/MyLifeHub.Tests/MyLifeHub.Tests.csproj
+   ```
 
 ## Haftalık Modül Geliştirme Planı
 

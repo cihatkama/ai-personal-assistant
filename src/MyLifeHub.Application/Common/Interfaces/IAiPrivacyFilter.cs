@@ -1,13 +1,14 @@
 namespace MyLifeHub.Application.Common.Interfaces;
 
 /// <summary>
-/// NFR-GIZ-01: Harici yapay zekâ sağlayıcısına yalnızca izin verilen ve maskelenmiş alanların
-/// gönderilmesini sağlar. Tam CV, finans ekstresi ve özel aile notları dışarı aktarılmaz.
+/// NFR-GIZ-01: Harici AI servisine yalnızca izin verilen ve maskelenmiş alanların gönderilmesini sağlar.
 /// </summary>
 public interface IAiPrivacyFilter
 {
-    string SanitizeText(string input);
+    string SanitizeText(string input, bool maskEmails = true);
+
     IReadOnlyDictionary<string, string> FilterAllowedFields(
         IReadOnlyDictionary<string, string>? source,
-        ISet<string> allowedKeys);
+        ISet<string> allowedKeys,
+        ISet<string>? unmaskedEmailKeys = null);
 }

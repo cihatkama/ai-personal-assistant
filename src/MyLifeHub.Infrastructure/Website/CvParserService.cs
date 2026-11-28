@@ -4,17 +4,18 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using MyLifeHub.Application.Modules.Website;
 using MyLifeHub.Domain.Modules.Website;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace MyLifeHub.Infrastructure.Website;
 
 /// <summary>
-/// FR-WEB-01 ve NFR-GUV-02: Metin katmanlı PDF ve DOCX CV dosyalarını doğrular ve
-/// ad, unvan, biyografi, eğitim, deneyim, yetkinlik alanlarını çıkarır.
+/// FR-WEB-01 ve NFR-GUV-02: Metin katmanlı PDF (PdfPig) ve DOCX (OpenXML — tablo, metin kutusu ve üstbilgi dahil)
+/// CV dosyalarını doğrular ve ad, unvan, biyografi, eğitim, deneyim, yetkinlik alanlarını çıkarır.
 /// </summary>
 public sealed partial class CvParserService : ICvParserService
 {
     private const long MaxFileSizeBytes = 20L * 1024 * 1024; // 20 MB
-
     private static readonly XNamespace WordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     public async Task<CvParseResult> ParseAsync(
@@ -59,7 +60,7 @@ public sealed partial class CvParserService : ICvParserService
         {
             extractedText = extension == ".docx"
                 ? ExtractTextFromDocx(bytes)
-                : ExtractTextFromPdf(bytes);
+                : ExtractTextFromPdfWithPdfPig(bytes);
         }
         catch (Exception)
         {
@@ -78,141 +79,90 @@ public sealed partial class CvParserService : ICvParserService
     {
         using var stream = new MemoryStream(bytes);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-        var entry = archive.GetEntry("word/document.xml")
-            ?? throw new InvalidDataException("DOCX içinde word/document.xml bulunamadı.");
-
-        using var entryStream = entry.Open();
-        var doc = XDocument.Load(entryStream);
         var sb = new StringBuilder();
 
+        // Üstbilgi dosyalarını da oku (birçok CV şablonunda ad/unvan üstbilgide yer alır)
+        foreach (var headerEntry in archive.Entries
+            .Where(e => e.FullName.StartsWith("word/header", StringComparison.OrdinalIgnoreCase)
+                     && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(e => e.FullName, StringComparer.OrdinalIgnoreCase))
+        {
+            AppendWordXmlParagraphs(headerEntry, sb);
+        }
+
+        var mainEntry = archive.GetEntry("word/document.xml")
+            ?? throw new InvalidDataException("DOCX içinde word/document.xml bulunamadı.");
+
+        AppendWordXmlParagraphs(mainEntry, sb);
+        return sb.ToString();
+    }
+
+    private static void AppendWordXmlParagraphs(ZipArchiveEntry entry, StringBuilder sb)
+    {
+        using var entryStream = entry.Open();
+        var doc = XDocument.Load(entryStream);
+
+        // w:p düğümlerini (gövde, tablo hücreleri w:tbl ve metin kutuları w:txbxContent dahil) sırayla oku
         foreach (var paragraph in doc.Descendants(WordNs + "p"))
         {
+            // İç içe metin kutusu paragraflarının çift okunmasını önle
+            if (paragraph.Ancestors(WordNs + "p").Any())
+            {
+                continue;
+            }
+
             var text = string.Concat(paragraph.Descendants(WordNs + "t").Select(t => t.Value)).Trim();
             if (!string.IsNullOrWhiteSpace(text))
             {
                 sb.AppendLine(text);
             }
         }
-
-        return sb.ToString();
     }
 
-    private static string ExtractTextFromPdf(byte[] bytes)
+    private static string ExtractTextFromPdfWithPdfPig(byte[] bytes)
     {
         var sb = new StringBuilder();
-        var rawLatin1 = Encoding.Latin1.GetString(bytes);
+        using var document = PdfDocument.Open(bytes);
 
-        // 1) Sıkıştırılmış (FlateDecode) stream bloklarını çözmeyi dene
-        foreach (Match match in PdfStreamRegex().Matches(rawLatin1))
+        foreach (var page in document.GetPages())
         {
-            var dict = match.Groups[1].Value;
-            var streamDataStart = match.Groups[2].Index;
-            var streamDataLength = match.Groups[2].Length;
-
-            if (streamDataLength <= 0 || streamDataStart + streamDataLength > bytes.Length)
+            var words = page.GetWords().ToList();
+            if (words.Count == 0)
             {
+                if (!string.IsNullOrWhiteSpace(page.Text))
+                {
+                    sb.AppendLine(page.Text.Trim());
+                }
                 continue;
             }
 
-            var slice = bytes.AsSpan(streamDataStart, streamDataLength).ToArray();
-            string content;
-
-            if (dict.Contains("/FlateDecode", StringComparison.Ordinal))
+            // Kelimeleri Y eksenine göre satırlara grupla (yukarıdan aşağıya, soldan sağa)
+            var lines = new List<(double BaselineY, List<Word> Words)>();
+            foreach (var word in words.OrderByDescending(w => w.BoundingBox.Bottom).ThenBy(w => w.BoundingBox.Left))
             {
-                content = TryDecompressZlib(slice) ?? string.Empty;
-            }
-            else
-            {
-                content = Encoding.Latin1.GetString(slice);
+                var y = word.BoundingBox.Bottom;
+                var existing = lines.FirstOrDefault(l => Math.Abs(l.BaselineY - y) <= 3.5);
+                if (existing.Words is not null)
+                {
+                    existing.Words.Add(word);
+                }
+                else
+                {
+                    lines.Add((y, [word]));
+                }
             }
 
-            if (!string.IsNullOrEmpty(content))
+            foreach (var (_, lineWords) in lines.OrderByDescending(l => l.BaselineY))
             {
-                ExtractPdfTextOperators(content, sb);
+                var lineText = string.Join(' ', lineWords.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text)).Trim();
+                if (!string.IsNullOrWhiteSpace(lineText))
+                {
+                    sb.AppendLine(lineText);
+                }
             }
-        }
-
-        // 2) Doğrudan sıkıştırılmamış PDF metin operatörleri varsa
-        if (sb.Length == 0)
-        {
-            ExtractPdfTextOperators(rawLatin1, sb);
         }
 
         return sb.ToString();
-    }
-
-    private static string? TryDecompressZlib(byte[] compressed)
-    {
-        // ZLibStream RFC 1950 başlığını destekler; bazı PDF'lerde başta/sonda boşluk olabilir
-        var trimmed = TrimLeadingCrlf(compressed);
-        try
-        {
-            using var input = new MemoryStream(trimmed);
-            using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-            using var output = new MemoryStream();
-            zlib.CopyTo(output);
-            return Encoding.Latin1.GetString(output.ToArray());
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static byte[] TrimLeadingCrlf(byte[] data)
-    {
-        var start = 0;
-        while (start < data.Length && (data[start] == '\r' || data[start] == '\n'))
-        {
-            start++;
-        }
-
-        return start == 0 ? data : data[start..];
-    }
-
-    private static void ExtractPdfTextOperators(string contentStream, StringBuilder output)
-    {
-        foreach (Match btMatch in PdfTextBlockRegex().Matches(contentStream))
-        {
-            var block = btMatch.Value;
-            var lineBuilder = new StringBuilder();
-
-            foreach (Match token in PdfTextOpRegex().Matches(block))
-            {
-                if (token.Groups[1].Success)
-                {
-                    lineBuilder.Append(UnescapePdfString(token.Groups[1].Value));
-                }
-                else if (token.Groups[2].Success)
-                {
-                    foreach (Match inner in PdfParenStringRegex().Matches(token.Groups[2].Value))
-                    {
-                        lineBuilder.Append(UnescapePdfString(inner.Groups[1].Value));
-                    }
-                }
-                else if (token.Groups[3].Success)
-                {
-                    lineBuilder.AppendLine();
-                }
-            }
-
-            var text = lineBuilder.ToString().Trim();
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                output.AppendLine(text);
-            }
-        }
-    }
-
-    private static string UnescapePdfString(string value)
-    {
-        return value
-            .Replace("\\n", "\n")
-            .Replace("\\r", "\r")
-            .Replace("\\t", "\t")
-            .Replace("\\(", "(")
-            .Replace("\\)", ")")
-            .Replace("\\\\", "\\");
     }
 
     private static CvParseResult ParseStructuredFields(string rawText)
@@ -234,7 +184,6 @@ public sealed partial class CvParserService : ICvParserService
         var experiences = new List<ExperienceEntry>();
         var skills = new List<string>();
 
-        // E-posta, özel telefon ve ev adresini ayır (FR-WEB-05 gizlilik ayrımı)
         var emailMatch = EmailRegex().Match(rawText);
         if (emailMatch.Success)
         {
@@ -264,7 +213,6 @@ public sealed partial class CvParserService : ICvParserService
 
         foreach (var line in lines)
         {
-            // Özel iletişim satırlarını başlık/içerikten dışarıda tut
             if (IsContactMetaLine(line))
             {
                 continue;
@@ -348,17 +296,17 @@ public sealed partial class CvParserService : ICvParserService
         var normalized = line.Trim().TrimEnd(':').ToLowerInvariant();
         var head = normalized.Contains(':') ? normalized[..normalized.IndexOf(':')].Trim() : normalized;
 
-        if (head is "özet" or "biyografi" or "hakkımda" or "profil" or "summary" or "about" or "profile")
+        if (head is "özet" or "ozet" or "biyografi" or "hakkımda" or "hakkimda" or "profil" or "summary" or "about" or "profile")
         {
             return "bio";
         }
 
-        if (head is "eğitim" or "eğitim bilgileri" or "education")
+        if (head is "eğitim" or "egitim" or "eğitim bilgileri" or "education")
         {
             return "education";
         }
 
-        if (head is "deneyim" or "iş deneyimi" or "mesleki deneyim" or "tecrübe" or "experience" or "work experience")
+        if (head is "deneyim" or "iş deneyimi" or "is deneyimi" or "mesleki deneyim" or "tecrübe" or "experience" or "work experience")
         {
             return "experience";
         }
@@ -454,18 +402,6 @@ public sealed partial class CvParserService : ICvParserService
             _ => new ExperienceEntry { Role = line }
         };
     }
-
-    [GeneratedRegex(@"<<(.*?)>>\s*stream\r?\n(.*?)\r?\nendstream", RegexOptions.Singleline)]
-    private static partial Regex PdfStreamRegex();
-
-    [GeneratedRegex(@"BT\s+(.*?)\s+ET", RegexOptions.Singleline)]
-    private static partial Regex PdfTextBlockRegex();
-
-    [GeneratedRegex(@"\(((?:\\.|[^\\)])*)\)\s*Tj|\[(.*?)\]\s*TJ|(T\*|Td|TD)", RegexOptions.Singleline)]
-    private static partial Regex PdfTextOpRegex();
-
-    [GeneratedRegex(@"\(((?:\\.|[^\\)])*)\)")]
-    private static partial Regex PdfParenStringRegex();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")]
     private static partial Regex EmailRegex();

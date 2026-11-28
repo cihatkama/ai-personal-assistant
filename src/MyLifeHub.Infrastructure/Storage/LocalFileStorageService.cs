@@ -16,7 +16,7 @@ public sealed class LocalFileStorageService : IFileStorageService
 
     public LocalFileStorageService(IWebHostEnvironment environment)
     {
-        _rootStoragePath = Path.Combine(environment.ContentRootPath, "App_Data", "uploads");
+        _rootStoragePath = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "App_Data", "uploads"));
     }
 
     public async Task<FileUploadResult> SaveAsync(
@@ -48,5 +48,46 @@ public sealed class LocalFileStorageService : IFileStorageService
         await fileStream.CopyToAsync(output, cancellationToken);
 
         return new FileUploadResult(true, Path.Combine(safeModule, storedFileName));
+    }
+
+    public Task<Stream?> OpenReadAsync(string relativePath, CancellationToken cancellationToken = default)
+    {
+        var fullPath = ResolveSafePath(relativePath);
+        if (fullPath is null || !File.Exists(fullPath))
+        {
+            return Task.FromResult<Stream?>(null);
+        }
+
+        Stream stream = File.OpenRead(fullPath);
+        return Task.FromResult<Stream?>(stream);
+    }
+
+    public Task DeleteAsync(string? relativePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            return Task.CompletedTask;
+        }
+
+        var fullPath = ResolveSafePath(relativePath);
+        if (fullPath is not null && File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private string? ResolveSafePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            return null;
+        }
+
+        var candidate = Path.GetFullPath(Path.Combine(_rootStoragePath, relativePath));
+        return candidate.StartsWith(_rootStoragePath, StringComparison.OrdinalIgnoreCase)
+            ? candidate
+            : null;
     }
 }

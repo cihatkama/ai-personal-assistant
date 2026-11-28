@@ -15,19 +15,17 @@ public class ProfileDraft : BaseEntity
     public int VersionNumber { get; set; } = 1;
     public DateTimeOffset? PublishedAtUtc { get; set; }
 
-    // FR-WEB-01: CV'den çıkarılan veya elle düzenlenen yapısal alanlar
     public List<EducationEntry> Education { get; set; } = [];
     public List<ExperienceEntry> Experiences { get; set; } = [];
     public List<string> Skills { get; set; } = [];
     public List<SelectedWorkItem> SelectedWorks { get; set; } = [];
 
-    // FR-WEB-01: Kaynak CV dosyası bilgisi
     public string? SourceCvFileName { get; set; }
     public string? SourceCvStoredPath { get; set; }
     public DateTimeOffset? SourceCvUploadedAtUtc { get; set; }
 
-    // FR-WEB-05: İletişim görünürlüğü ve gizli alan ayrımı
     public ContactSettings Contact { get; set; } = new();
+    public AiSharingSettings AiSharing { get; set; } = new();
     public string? PrivatePhone { get; set; }
     public string? PrivateHomeAddress { get; set; }
 }
@@ -61,7 +59,7 @@ public sealed class SelectedWorkItem
 
 public sealed class ContactSettings
 {
-    public bool ShowEmail { get; set; } = true;
+    public bool ShowEmail { get; set; }
     public string PublicEmail { get; set; } = string.Empty;
     public bool ShowLinkedIn { get; set; } = true;
     public string LinkedInUrl { get; set; } = string.Empty;
@@ -71,8 +69,18 @@ public sealed class ContactSettings
 }
 
 /// <summary>
-/// FR-WEB-03: Paylaşılabilir olarak işaretlenen etkinlik, konuşma, proje veya sertifika kaydı.
+/// NFR-GIZ-01: Kullanıcının harici yapay zekâ sağlayıcısı ile paylaşmayı açıkça onayladığı alanlar.
 /// </summary>
+public sealed class AiSharingSettings
+{
+    public bool ShareBiography { get; set; } = true;
+    public bool ShareExperiences { get; set; } = true;
+    public bool ShareEducation { get; set; } = true;
+    public bool ShareSkills { get; set; } = true;
+    public bool ShareSelectedWorks { get; set; } = true;
+    public bool SharePublicContact { get; set; } = true;
+}
+
 public sealed class ShareableSourceRecord
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -87,9 +95,6 @@ public sealed class ShareableSourceRecord
     public bool IsAppliedToDraft { get; set; }
 }
 
-/// <summary>
-/// FR-WEB-04 / FR-WEB-07: Onaylanmış, değişmez yayın sürümü anlık görüntüsü.
-/// </summary>
 public sealed class PublishedSiteVersion
 {
     public int VersionNumber { get; set; }
@@ -104,13 +109,12 @@ public sealed class PublishedSiteVersion
     public List<string> Skills { get; set; } = [];
     public List<SelectedWorkItem> SelectedWorks { get; set; } = [];
     public ContactSettings Contact { get; set; } = new();
+    public AiSharingSettings AiSharing { get; set; } = new();
 }
 
-/// <summary>
-/// Site Stüdyosu kalıcı durum kökü.
-/// </summary>
 public sealed class WebsiteStudioState
 {
+    public string OwnerUserId { get; set; } = "default-user";
     public ProfileDraft Draft { get; set; } = new();
     public bool IsSitePublished { get; set; }
     public int? ActivePublishedVersionNumber { get; set; }
