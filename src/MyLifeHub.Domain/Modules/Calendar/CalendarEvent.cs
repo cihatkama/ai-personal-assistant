@@ -10,7 +10,7 @@ public enum EventCategory
 }
 
 /// <summary>
-/// Modül 4 (Hafta 4): Ortak takvim etkinliği (İş, Aile, Kişisel).
+/// Modül 4 (Hafta 4): Ortak takvim etkinliği (İş, Aile, Kişisel) — FR-TAK-01..07.
 /// </summary>
 public class CalendarEvent : BaseEntity
 {
@@ -20,5 +20,12 @@ public class CalendarEvent : BaseEntity
     public EventCategory Category { get; set; } = EventCategory.Work;
     public string? Location { get; set; }
     public string? Notes { get; set; }
+    public int? ReminderMinutesBefore { get; set; } = 30;
+    public DateTimeOffset? ReminderAtUtc { get; set; }
+    public bool ReminderCancelled { get; set; }
     public bool IsArchivedToKnowledgeHub { get; set; }
+    public Guid? LinkedArchiveItemId { get; set; }
+    public Guid? LinkedContactPersonId { get; set; }
+    public string? ExternalSourceName { get; set; }
+    public string? ExternalEventId { get; set; }
 }

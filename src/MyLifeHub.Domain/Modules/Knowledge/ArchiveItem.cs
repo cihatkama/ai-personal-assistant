@@ -11,7 +11,7 @@ public enum ArchiveItemType
 }
 
 /// <summary>
-/// Modül 5 (Hafta 5): Kişisel Bilgi Merkezi arşiv kaydı.
+/// Modül 5 (Hafta 5): Kişisel Bilgi Merkezi arşiv kaydı — FR-BIL-01..09.
 /// </summary>
 public class ArchiveItem : BaseEntity
 {
@@ -21,7 +21,15 @@ public class ArchiveItem : BaseEntity
     public DateOnly? EventStartDate { get; set; }
     public DateOnly? EventEndDate { get; set; }
     public string? Location { get; set; }
+    public string? RelatedPeople { get; set; }
     public string? SourceFileName { get; set; }
+    public string? SourceStoredPath { get; set; }
+    public string? SourceUrl { get; set; }
+    public int? SourcePageNumber { get; set; } = 1;
     public string? ContentSummary { get; set; }
+    public string? OcrExtractedText { get; set; }
+    public Guid? LinkedCalendarEventId { get; set; }
+    public Guid? LinkedContactPersonId { get; set; }
     public bool IsFavorite { get; set; }
+    public bool IsShareable { get; set; }
 }

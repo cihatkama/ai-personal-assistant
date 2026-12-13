@@ -937,3 +937,113 @@ body.mlh-body {
 .mlh-quick-chip:hover {
     background: #d5eee2;
 }
+
+/* ===== Modül 2–5 Ek Stiller ===== */
+.mlh-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.mlh-table th,
+.mlh-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--mlh-border);
+    text-align: left;
+}
+
+.mlh-table th {
+    background: #f6f9fc;
+    font-weight: 700;
+    color: var(--mlh-navy);
+}
+
+.mlh-trend-bars {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mlh-trend-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.mlh-trend-track {
+    width: 100%;
+    max-width: 72px;
+    height: 110px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    display: flex;
+    align-items: flex-end;
+    padding: 4px;
+}
+
+.mlh-trend-fill {
+    width: 100%;
+    background: #5f7a97;
+    border-radius: 7px;
+}
+
+.mlh-trend-fill.is-selected {
+    background: #9ee4c3;
+}
+
+.mlh-trend-label {
+    font-size: 0.78rem;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.mlh-trend-val {
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.mlh-progress-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: #e9eef4;
+    overflow: hidden;
+}
+
+.mlh-progress-fill {
+    height: 100%;
+    background: var(--mlh-green);
+    border-radius: 999px;
+}
+
+.mlh-progress-fill.is-over {
+    background: #c63b33;
+}
+
+.mlh-date-pill {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: var(--mlh-amber-soft);
+    color: #8f570d;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mlh-cal-row.is-work {
+    border-left: 4px solid #2b6cb0;
+}
+
+.mlh-cal-row.is-family {
+    border-left: 4px solid #d97706;
+}
+
+.mlh-cal-row.is-personal {
+    border-left: 4px solid #0f5c4d;
+}

@@ -6,6 +6,7 @@ public sealed record DashboardSummaryDto(
     DateTimeOffset CurrentDate,
     int WeeklyEventCount,
     int MonthlyRenewalCount,
+    int UpcomingImportantDateCount,
     IReadOnlyList<AgendaItemDto> WeeklyAgenda,
     IReadOnlyList<ActionItemDto> PendingActions);
 

@@ -1,23 +1,291 @@
+@model MyLifeHub.Application.Modules.Knowledge.KnowledgeDashboardDto
+@using System.Globalization
+@using MyLifeHub.Application.Modules.Knowledge
+@using MyLifeHub.Domain.Modules.Knowledge
 @{
     ViewData["Title"] = "Kişisel Bilgi Merkezi";
+    var trCulture = new CultureInfo("tr-TR");
+    var nlSearch = ViewData["NaturalSearch"] as NaturalSearchResponse;
+    var crossAi = ViewData["CrossModuleAi"] as CrossModuleAiResponse;
+    var preview = ViewData["PreviewResult"] as DocumentPreviewResult;
+    var previewItemId = ViewData["PreviewItemId"] as Guid?;
+    var feedback = ViewData["Feedback"] as string;
+    var isError = ViewData["IsError"] as bool? ?? false;
 }
 
 <div class="mlh-page-header">
     <div>
         <h1>Kişisel Bilgi Merkezi</h1>
-        <p class="mlh-muted">Gezilerinizi, belgelerinizi ve geçmiş aktivitelerinizi yeniden bulun.</p>
+        <p class="mlh-muted">Gezilerinizi, belgelerinizi, OCR taramalarınızı ve geçmiş aktivitelerinizi yeniden bulun.</p>
     </div>
-    <span class="mlh-badge">Hafta 5 · Modül 5</span>
+    <div class="mlh-header-actions">
+        <form asp-action="LoadSample" method="post" class="mlh-inline-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="mlh-btn-outline">Örnek arşivi yükle</button>
+        </form>
+    </div>
 </div>
 
-<div class="mlh-card">
-    <div class="mlh-card-header">
-        <h2>Geliştirilecek SRS Gereksinimleri (FR-BIL-01 .. FR-BIL-09)</h2>
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <div class="mlh-alert @(isError ? "is-error" : "is-success")" role="status">@feedback</div>
+}
+
+<!-- Kişisel Arşivinize Sorun (PDF Sayfa 6 tasarımı · FR-BIL-04, FR-BIL-05, FR-BIL-06) -->
+<section class="mlh-hero" style="padding:24px 28px;">
+    <h2 style="margin:0 0 10px;font-size:1.3rem;">Kişisel arşivinize sorun</h2>
+    <form asp-action="NaturalSearch" method="post" style="display:flex;gap:10px;flex-wrap:wrap;">
+        @Html.AntiForgeryToken()
+        <input id="nlQueryInput" name="nlQuery" value="@(nlSearch?.Query ?? "Geçen yaz gittiğim otelin adı neydi?")" class="mlh-input" style="flex:1;min-width:240px;" required />
+        <button type="submit" class="mlh-hero-btn" style="border:none;cursor:pointer;">Arşivde ara</button>
+    </form>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="mlh-ask-btn" style="font-size:0.78rem;padding:4px 10px;" onclick="document.getElementById('nlQueryInput').value=this.textContent;">Geçen yaz gittiğim otelin adı neydi?</button>
+        <button type="button" class="mlh-ask-btn" style="font-size:0.78rem;padding:4px 10px;" onclick="document.getElementById('nlQueryInput').value=this.textContent;">Deniz'in okul gösterisi ne zamandı?</button>
+        <button type="button" class="mlh-ask-btn" style="font-size:0.78rem;padding:4px 10px;" onclick="document.getElementById('nlQueryInput').value=this.textContent;">2025'teki kamu verisi sunumum nerede?</button>
     </div>
-    <ul class="mlh-checklist">
-        <li><strong>FR-BIL-01 / 02:</strong> Belge, not, bağlantı ve geçmiş aktivite kartları; koleksiyonlar (Seyahatler, Kariyer, Aile) ve favoriler.</li>
-        <li><strong>FR-BIL-04 / 05 / 06:</strong> Doğal dilde arşiv sorgulama ("Geçen yaz gittiğim otelin adı neydi?"), kaynak dayanaklı yanıtlar.</li>
-        <li><strong>FR-BIL-07 / 08:</strong> Belge kaynağı ve sayfa önizlemesi, taranmış belgeler için OCR metin çıkarımı.</li>
-        <li><strong>FR-BIL-09:</strong> Farklı modüllerdeki verileri ilişkilendiren çapraz modül Gemini AI yanıtları.</li>
-    </ul>
-</div>
+</section>
+
+@if (nlSearch is not null)
+{
+    <section class="mlh-card" style="margin-bottom:20px;border-color:#93c5ae;background:#f8fcf9;">
+        <div class="mlh-card-header">
+            <h2>
+                @if (nlSearch.Status == SearchMatchStatus.Found) { <text>ARŞİVDEN YANIT</text> }
+                else if (nlSearch.Status == SearchMatchStatus.Ambiguous) { <text>BİRDEN ÇOK EŞLEŞME BULUNDU</text> }
+                else { <text>KAYIT BULUNAMADI</text> }
+            </h2>
+            @if (!string.IsNullOrWhiteSpace(nlSearch.ResolvedPeriodLabel))
+            {
+                <span class="mlh-badge">@nlSearch.ResolvedPeriodLabel</span>
+            }
+        </div>
+        <p style="margin:0 0 12px;font-weight:600;">@nlSearch.Message</p>
+
+        @if (nlSearch.CandidateHits.Count > 0)
+        {
+            <div class="mlh-list">
+                @foreach (var hit in nlSearch.CandidateHits)
+                {
+                    <div class="mlh-list-row" style="background:#fff;">
+                        <div>
+                            <div class="mlh-row-title">@hit.AnswerSnippet</div>
+                            <div class="mlh-row-sub">@hit.Title · @hit.DateRangeLabel @if (!string.IsNullOrWhiteSpace(hit.Location)) { <text>· @hit.Location</text> }</div>
+                            @if (!string.IsNullOrWhiteSpace(hit.SourceFileName))
+                            {
+                                <div class="mlh-row-sub">Dayanak belge: <strong>@hit.SourceFileName</strong> (Sayfa @hit.SourcePageNumber)</div>
+                            }
+                        </div>
+                        <a asp-action="Index" asp-route-previewId="@hit.ArchiveItemId" class="mlh-btn-outline" style="padding:6px 12px;font-size:0.82rem;">Kaynağı gör</a>
+                    </div>
+                }
+            </div>
+        }
+    </section>
+}
+
+<section class="mlh-studio-grid">
+    <!-- SOL SÜTUN: Koleksiyonlar + Filtrelenebilir Arşiv Kayıtları -->
+    <div class="mlh-studio-left">
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Koleksiyonlar</h2>
+                <a asp-action="Index" class="mlh-muted">Tümünü göster</a>
+            </div>
+            <div class="mlh-kpi-grid" style="margin-bottom:0;">
+                @foreach (var col in Model.CollectionCounts)
+                {
+                    <a asp-action="Index" asp-route-collection="@col.Key" class="mlh-kpi-card" style="padding:12px 14px;">
+                        <div>
+                            <div class="mlh-kpi-value">@col.Key</div>
+                            <div class="mlh-kpi-sub">@col.Value kayıt</div>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="mlh-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <h2 style="margin:0;">Arşiv kayıtları (@Model.Items.Count)</h2>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <a asp-action="Index" class="mlh-mini-btn @(Model.ActiveFilter.ItemType is null && !Model.ActiveFilter.FavoritesOnly ? "is-active" : "")" style="text-decoration:none;">Tümü</a>
+                    <a asp-action="Index" asp-route-itemType="@ArchiveItemType.Activity" class="mlh-mini-btn @(Model.ActiveFilter.ItemType == ArchiveItemType.Activity ? "is-active" : "")" style="text-decoration:none;">Aktivite</a>
+                    <a asp-action="Index" asp-route-itemType="@ArchiveItemType.Document" class="mlh-mini-btn @(Model.ActiveFilter.ItemType == ArchiveItemType.Document ? "is-active" : "")" style="text-decoration:none;">Belge</a>
+                    <a asp-action="Index" asp-route-itemType="@ArchiveItemType.Note" class="mlh-mini-btn @(Model.ActiveFilter.ItemType == ArchiveItemType.Note ? "is-active" : "")" style="text-decoration:none;">Not</a>
+                    <a asp-action="Index" asp-route-favoritesOnly="true" class="mlh-mini-btn @(Model.ActiveFilter.FavoritesOnly ? "is-active" : "")" style="text-decoration:none;">★ Favoriler</a>
+                </div>
+            </div>
+
+            <form method="get" class="mlh-field-row" style="margin-bottom:14px;align-items:end;">
+                <div>
+                    <label class="mlh-label">Anahtar kelime</label>
+                    <input name="query" value="@Model.ActiveFilter.Query" class="mlh-input" placeholder="Otel, yer, kişi..." />
+                </div>
+                <div>
+                    <label class="mlh-label">Başlangıç</label>
+                    <input type="date" name="fromDate" value="@Model.ActiveFilter.FromDate?.ToString("yyyy-MM-dd")" class="mlh-input" />
+                </div>
+                <div>
+                    <label class="mlh-label">Bitiş</label>
+                    <input type="date" name="toDate" value="@Model.ActiveFilter.ToDate?.ToString("yyyy-MM-dd")" class="mlh-input" />
+                </div>
+                <button type="submit" class="mlh-btn-outline">Filtrele</button>
+            </form>
+
+            @if (Model.Items.Count == 0)
+            {
+                <p class="mlh-muted">Kayıt bulunamadı.</p>
+            }
+            else
+            {
+                <div class="mlh-list">
+                    @foreach (var item in Model.Items)
+                    {
+                        <div class="mlh-work-row">
+                            <div>
+                                <div class="mlh-row-title">
+                                    <a asp-action="Index" asp-route-previewId="@item.Id" style="color:inherit;text-decoration:none;">@item.Title</a>
+                                    <span class="mlh-chip" style="font-size:0.72rem;margin-left:6px;">@item.CollectionName</span>
+                                    @if (item.IsShareable)
+                                    {
+                                        <span class="mlh-badge" style="padding:2px 8px;font-size:0.7rem;">Site için paylaşılabilir</span>
+                                    }
+                                </div>
+                                <div class="mlh-row-sub">
+                                    @(item.EventStartDate?.ToString("dd MMMM yyyy", trCulture) ?? "Tarihsiz")
+                                    @if (!string.IsNullOrWhiteSpace(item.Location)) { <text> · 📍 @item.Location</text> }
+                                    @if (!string.IsNullOrWhiteSpace(item.SourceFileName)) { <text> · 📎 @item.SourceFileName</text> }
+                                </div>
+                            </div>
+                            <div class="mlh-work-actions">
+                                <form asp-action="ToggleFavorite" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="mlh-mini-btn @(item.IsFavorite ? "is-active" : "")" title="Favori">@(item.IsFavorite ? "★" : "☆")</button>
+                                </form>
+                                <form asp-action="ToggleShareable" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="mlh-mini-btn">@(item.IsShareable ? "Paylaşımda" : "Siteye öner")</button>
+                                </form>
+                                <form asp-action="DeleteItem" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="mlh-mini-btn is-danger" title="Sil">✕</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- SAĞ SÜTUN: Kayıt Önizlemesi + Yeni Kayıt / OCR Yükleme + Çapraz Modül AI -->
+    <div class="mlh-studio-right">
+        <!-- Kayıt Önizlemesi (FR-BIL-07) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Kayıt Önizlemesi</h2>
+                @if (preview is not null)
+                {
+                    <span class="mlh-muted">@preview.DocumentTypeLabel · Sayfa @preview.PageNumber</span>
+                }
+            </div>
+
+            @if (preview is null)
+            {
+                <p class="mlh-muted">Önizlemek için soldan bir kayıt seçin.</p>
+            }
+            else if (!preview.IsAccessible)
+            {
+                <div class="mlh-alert is-error">@preview.ErrorMessage</div>
+            }
+            else
+            {
+                <div class="mlh-summary-box">
+                    <div><strong>@preview.Title</strong></div>
+                    @if (!string.IsNullOrWhiteSpace(preview.SourceFileName))
+                    {
+                        <div class="mlh-row-sub">Kaynak dosya: <strong>@preview.SourceFileName</strong> (Sayfa @preview.PageNumber)</div>
+                    }
+                    <div style="margin-top:6px;white-space:pre-wrap;font-size:0.86rem;">@preview.PreviewText</div>
+                </div>
+                @if (previewItemId.HasValue && !string.IsNullOrWhiteSpace(preview.SourceFileName))
+                {
+                    <div style="display:flex;gap:8px;margin-top:10px;">
+                        <a asp-action="DownloadAttachment" asp-route-id="@previewItemId.Value" class="mlh-btn-outline" style="padding:6px 12px;font-size:0.84rem;">Belgeyi indir</a>
+                        <form asp-action="DeleteAttachment" method="post" class="mlh-inline-form">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@previewItemId.Value" />
+                            <button type="submit" class="mlh-btn-danger-outline">Belgeyi sil</button>
+                        </form>
+                    </div>
+                }
+            }
+        </div>
+
+        <!-- Yeni Kayıt & OCR Belge Yükleme (FR-BIL-01, FR-BIL-02, FR-BIL-08) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Arşive Ekle & OCR Tara</h2>
+            </div>
+            <form asp-action="SaveItem" method="post" enctype="multipart/form-data" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input name="Title" class="mlh-input" placeholder="Başlık (ör. Datça aile tatili)" required />
+                <div class="mlh-field-row">
+                    <select name="ItemType" class="mlh-input">
+                        <option value="@ArchiveItemType.Activity">Aktivite</option>
+                        <option value="@ArchiveItemType.Document">Belge</option>
+                        <option value="@ArchiveItemType.Note">Not</option>
+                        <option value="@ArchiveItemType.Link">Bağlantı</option>
+                    </select>
+                    <input name="CollectionName" class="mlh-input" value="Seyahatler" placeholder="Koleksiyon" />
+                </div>
+                <div class="mlh-field-row">
+                    <input type="date" name="EventStartDate" class="mlh-input" />
+                    <input type="date" name="EventEndDate" class="mlh-input" />
+                </div>
+                <input name="Location" class="mlh-input" placeholder="Yer (ör. Datça, Muğla)" />
+                <textarea name="ContentSummary" class="mlh-textarea" rows="2" placeholder="Not / özet..."></textarea>
+                <div class="mlh-upload-box" style="margin-bottom:0;">
+                    <div class="mlh-upload-title">Belge / Taranmış Fotoğraf (PDF, DOCX, PNG, JPG · OCR uygulanır)</div>
+                    <input type="file" name="attachmentFile" accept=".pdf,.docx,.png,.jpg,.jpeg,.txt" class="mlh-file-input" />
+                </div>
+                <label class="mlh-check-row">
+                    <input type="checkbox" name="IsShareable" value="true" />
+                    <span>Site Stüdyosu için paylaşılabilir olarak işaretle</span>
+                </label>
+                <button type="submit" class="mlh-btn-primary">Arşive Kaydet</button>
+            </form>
+        </div>
+
+        <!-- Çapraz Modül AI Asistanı (FR-BIL-09) -->
+        <div class="mlh-card mlh-visitor-ai-card">
+            <div class="mlh-card-header">
+                <h2>✦ Çapraz Modül AI Asistanı</h2>
+            </div>
+            <p class="mlh-muted" style="margin-top:0;">Takvim, Üyelikler, Sosyal ve Arşiv kayıtlarınızı ilişkilendirerek yanıt üretir.</p>
+            <form asp-action="AskCrossModule" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <textarea name="crossQuestion" class="mlh-textarea" rows="2" placeholder="Örn: Bu ay yaklaşan aile etkinliklerim ve üyelik yenilemelerim neler?" required></textarea>
+                <button type="submit" class="mlh-btn-outline">Çapraz Sorgu Çalıştır</button>
+            </form>
+            @if (crossAi is not null)
+            {
+                <div class="mlh-response-box @(crossAi.IsSuccess ? "" : "is-error")">
+                    <div>@crossAi.Answer</div>
+                    @if (!string.IsNullOrWhiteSpace(crossAi.ErrorMessage))
+                    {
+                        <div style="margin-top:6px;font-size:0.82rem;">(@crossAi.ErrorMessage)</div>
+                    }
+                    @if (crossAi.GroundedSources.Count > 0)
+                    {
+                        <div style="margin-top:8px;font-size:0.8rem;"><strong>Dayanaklar:</strong> @string.Join(" · ", crossAi.GroundedSources)</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</section>

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MyLifeHub.Application.Common.Options;
 using MyLifeHub.Infrastructure;
@@ -35,11 +36,48 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-// SQLite veritabanını oluştur ve varsayılan kullanıcıyı seed et
+// SQLite veritabanını oluştur (mevcut DB'de eksik tablo varsa güvenli şekilde tamamla) ve varsayılan kullanıcıyı seed et
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<MyLifeHubDbContext>();
     await db.Database.EnsureCreatedAsync();
+
+    // Eğer önceki sürümden kalan bir DB dosyası varsa yeni modül tablolarının oluşturulduğundan emin ol
+    var conn = db.Database.GetDbConnection();
+    await conn.OpenAsync();
+    using (var checkCmd = conn.CreateCommand())
+    {
+        checkCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ExpenseTransactions';";
+        var count = Convert.ToInt32(await checkCmd.ExecuteScalarAsync());
+        if (count == 0)
+        {
+            var script = db.Database.GenerateCreateScript();
+            foreach (var stmt in script.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (stmt.StartsWith("CREATE TABLE ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var safeStmt = stmt.Replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", StringComparison.OrdinalIgnoreCase);
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = safeStmt;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                else if (stmt.StartsWith("CREATE UNIQUE INDEX ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var safeStmt = stmt.Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ", StringComparison.OrdinalIgnoreCase);
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = safeStmt;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+                else if (stmt.StartsWith("CREATE INDEX ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var safeStmt = stmt.Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ", StringComparison.OrdinalIgnoreCase);
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = safeStmt;
+                    await cmd.ExecuteNonQueryAsync();
+                }
+            }
+        }
+    }
 
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
     var profileOptions = scope.ServiceProvider.GetRequiredService<IOptions<UserProfileOptions>>().Value;

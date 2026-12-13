@@ -1,23 +1,239 @@
+@model MyLifeHub.Application.Modules.Calendar.CalendarDashboardDto
+@using System.Globalization
+@using MyLifeHub.Application.Modules.Calendar
+@using MyLifeHub.Domain.Modules.Calendar
 @{
     ViewData["Title"] = "Takvim ve Aktiviteler";
+    var trCulture = new CultureInfo("tr-TR");
+    var nlDraft = ViewData["NlDraft"] as NaturalLanguageEventDraft;
+    var conflict = ViewData["ConflictInfo"] as ConflictCheckResult;
+    var feedback = ViewData["Feedback"] as string;
+    var isError = ViewData["IsError"] as bool? ?? false;
+
+    var defaultStart = nlDraft?.StartLocal ?? new DateTimeOffset(Model.ReferenceDate.ToDateTime(new TimeOnly(10, 0)), TimeSpan.FromHours(3));
+    var defaultEnd = nlDraft?.EndLocal ?? defaultStart.AddHours(1);
+    var defaultTitle = nlDraft?.Title ?? string.Empty;
+    var defaultCategory = nlDraft?.SuggestedCategory ?? EventCategory.Work;
 }
 
 <div class="mlh-page-header">
     <div>
         <h1>Takvim ve Aktiviteler</h1>
-        <p class="mlh-muted">İş, aile ve kişisel planlar aynı haftada.</p>
+        <p class="mlh-muted">İş, aile ve kişisel planlar aynı haftada · Saat dilimi: <strong>@Model.TimeZoneId</strong></p>
     </div>
-    <span class="mlh-badge">Hafta 4 · Modül 4</span>
+    <div class="mlh-header-actions">
+        <form asp-action="LoadSample" method="post" class="mlh-inline-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="mlh-btn-outline">Örnek haftayı yükle</button>
+        </form>
+    </div>
 </div>
 
-<div class="mlh-card">
-    <div class="mlh-card-header">
-        <h2>Geliştirilecek SRS Gereksinimleri (FR-TAK-01 .. FR-TAK-07)</h2>
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <div class="mlh-alert @(isError ? "is-error" : "is-success")" role="status">@feedback</div>
+}
+
+<section class="mlh-studio-grid">
+    <!-- SOL SÜTUN: Haftalık / Günlük Takvim Görünümü + Hatırlatmalar -->
+    <div class="mlh-studio-left">
+        <div class="mlh-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                <h2 style="margin:0;">
+                    @Model.WeekStartDate.ToString("dd", trCulture)–@Model.WeekEndDate.ToString("dd MMMM yyyy", trCulture)
+                </h2>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.AddDays(-7).ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-category="@Model.CategoryFilter" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn" style="text-decoration:none;">Önceki</a>
+                    <a asp-action="Index" asp-route-view="@Model.ViewMode" asp-route-category="@Model.CategoryFilter" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn is-active" style="text-decoration:none;">Bugün</a>
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.AddDays(7).ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-category="@Model.CategoryFilter" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn" style="text-decoration:none;">Sonraki</a>
+                </div>
+            </div>
+
+            <!-- Kategori & Görünüm & Saat Dilimi Filtreleri (FR-TAK-02, NFR-YER-01) -->
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.CategoryFilter is null ? "is-active" : "")" style="text-decoration:none;">Tümü</a>
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-category="@EventCategory.Work" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.CategoryFilter == EventCategory.Work ? "is-active" : "")" style="text-decoration:none;">İş</a>
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-category="@EventCategory.Family" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.CategoryFilter == EventCategory.Family ? "is-active" : "")" style="text-decoration:none;">Aile</a>
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="@Model.ViewMode" asp-route-category="@EventCategory.Personal" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.CategoryFilter == EventCategory.Personal ? "is-active" : "")" style="text-decoration:none;">Kişisel</a>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="week" asp-route-category="@Model.CategoryFilter" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.ViewMode == "week" ? "is-active" : "")" style="text-decoration:none;">Hafta</a>
+                    <a asp-action="Index" asp-route-date="@Model.ReferenceDate.ToString("yyyy-MM-dd")" asp-route-view="day" asp-route-category="@Model.CategoryFilter" asp-route-timeZoneId="@Model.TimeZoneId" class="mlh-mini-btn @(Model.ViewMode == "day" ? "is-active" : "")" style="text-decoration:none;">Gün</a>
+                    <form method="get" class="mlh-inline-form">
+                        <input type="hidden" name="date" value="@Model.ReferenceDate.ToString("yyyy-MM-dd")" />
+                        <input type="hidden" name="view" value="@Model.ViewMode" />
+                        <select name="timeZoneId" onchange="this.form.submit()" class="mlh-input" style="padding:3px 8px;font-size:0.78rem;width:auto;">
+                            <option value="Europe/Istanbul" selected="@(Model.TimeZoneId.Contains("Istanbul") || Model.TimeZoneId.Contains("Turkey"))">Europe/Istanbul</option>
+                            <option value="UTC" selected="@(Model.TimeZoneId == "UTC")">UTC</option>
+                            <option value="Europe/London" selected="@(Model.TimeZoneId == "Europe/London")">Europe/London</option>
+                        </select>
+                    </form>
+                </div>
+            </div>
+
+            @if (Model.Events.Count == 0)
+            {
+                <p class="mlh-muted">Bu aralık ve filtre için etkinlik bulunmuyor.</p>
+            }
+            else
+            {
+                <div class="mlh-list">
+                    @foreach (var ev in Model.Events)
+                    {
+                        var catClass = ev.Category switch
+                        {
+                            EventCategory.Work => "is-work",
+                            EventCategory.Family => "is-family",
+                            _ => "is-personal"
+                        };
+                        <div class="mlh-work-row mlh-cal-row @catClass">
+                            <div>
+                                <div class="mlh-row-title">
+                                    @ev.Title
+                                    <span class="mlh-chip" style="margin-left:6px;font-size:0.74rem;">@ev.CategoryLabel</span>
+                                    @if (!string.IsNullOrWhiteSpace(ev.ExternalSourceName))
+                                    {
+                                        <span class="mlh-chip" style="font-size:0.72rem;">🔄 @ev.ExternalSourceName</span>
+                                    }
+                                </div>
+                                <div class="mlh-row-sub">
+                                    @ev.StartLocal.ToString("ddd dd MMM · HH:mm", trCulture) – @ev.EndLocal.ToString("HH:mm", trCulture)
+                                    @if (!string.IsNullOrWhiteSpace(ev.Location)) { <text> · 📍 @ev.Location</text> }
+                                    @if (ev.ReminderLocal.HasValue && !ev.ReminderCancelled)
+                                    {
+                                        <text> · 🔔 Hatırlatma: @ev.ReminderLocal.Value.ToString("HH:mm")</text>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(ev.Notes))
+                                {
+                                    <div class="mlh-row-sub" style="margin-top:3px;">@ev.Notes</div>
+                                }
+                            </div>
+                            <div class="mlh-work-actions">
+                                <form asp-action="ArchiveToKnowledge" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="eventId" value="@ev.Id" />
+                                    <input type="hidden" name="markAsShareable" value="true" />
+                                    <input type="hidden" name="date" value="@Model.ReferenceDate.ToString("yyyy-MM-dd")" />
+                                    <button type="submit" class="mlh-mini-btn @(ev.IsArchivedToKnowledgeHub ? "is-active" : "")">
+                                        @(ev.IsArchivedToKnowledgeHub ? "Arşivlendi" : "Arşive aktar")
+                                    </button>
+                                </form>
+                                <form asp-action="DeleteEvent" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="eventId" value="@ev.Id" />
+                                    <input type="hidden" name="date" value="@Model.ReferenceDate.ToString("yyyy-MM-dd")" />
+                                    <button type="submit" class="mlh-mini-btn is-danger" title="Sil">✕</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (Model.UpcomingReminders.Count > 0)
+        {
+            <div class="mlh-card">
+                <div class="mlh-card-header">
+                    <h2>🔔 Bekleyen Hatırlatmalar</h2>
+                </div>
+                <div class="mlh-list">
+                    @foreach (var r in Model.UpcomingReminders)
+                    {
+                        <div class="mlh-list-row">
+                            <span class="mlh-row-title">@r.Title</span>
+                            <span class="mlh-row-sub">Hatırlatma: @r.ReminderLocal?.ToString("dd.MM.yyyy HH:mm") (Etkinlik: @r.StartLocal.ToString("HH:mm"))</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
     </div>
-    <ul class="mlh-checklist">
-        <li><strong>FR-TAK-01 / 02:</strong> Renk kodlu (İş / Aile / Kişisel) günlük ve haftalık takvim, kategori filtreleme ve tarih doğrulama.</li>
-        <li><strong>FR-TAK-03:</strong> Türkçe doğal dil komutundan tarih/saat çözümü ("Cuma 14.00'te toplantı").</li>
-        <li><strong>FR-TAK-04 / 05:</strong> Çakışma tespiti, alternatif boş saat önerisi ve dinamik hatırlatmalar.</li>
-        <li><strong>FR-TAK-06 / 07:</strong> Tamamlanan etkinliği Kişisel Bilgi Merkezi'ne aktarma ve harici takvim eşitleme.</li>
-    </ul>
-</div>
+
+    <!-- SAĞ SÜTUN: Türkçe Doğal Dil Planlama + Etkinlik Formu + Harici Takvim ICS -->
+    <div class="mlh-studio-right">
+        <!-- Planlama Asistanı: Türkçe Komut Çözme (FR-TAK-03) -->
+        <div class="mlh-proposal-card">
+            <div class="mlh-proposal-kicker">PLANLAMA ASİSTANI (FR-TAK-03)</div>
+            <h3 class="mlh-proposal-title">Türkçe Doğal Dil ile Planla</h3>
+            <p class="mlh-proposal-desc">Örn: <code>"Cuma 14.00'te toplantı"</code> veya <code>"Yarın 16.30 aile yemeği"</code></p>
+            <form asp-action="ParseCommand" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="timeZoneId" value="@Model.TimeZoneId" />
+                <input name="command" class="mlh-input" placeholder="Cuma 14.00'te toplantı" required />
+                <button type="submit" class="mlh-btn-primary">Taslağa Çözümle</button>
+            </form>
+        </div>
+
+        <!-- Etkinlik Oluştur / Düzenle (FR-TAK-01, FR-TAK-04, FR-TAK-05) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Etkinlik Ekle</h2>
+                @if (conflict is not null && conflict.HasConflict)
+                {
+                    <span class="mlh-badge is-draft">Çakışma var</span>
+                }
+            </div>
+
+            @if (conflict is not null && conflict.HasConflict && conflict.SuggestedStartLocal.HasValue)
+            {
+                <div class="mlh-alert is-error">
+                    <strong>Alternatif boş saat önerisi:</strong>
+                    @conflict.SuggestedStartLocal.Value.ToString("dd.MM.yyyy HH:mm") – @conflict.SuggestedEndLocal!.Value.ToString("HH:mm")
+                </div>
+            }
+
+            <form asp-action="SaveEvent" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="timeZoneId" value="@Model.TimeZoneId" />
+                <div>
+                    <label class="mlh-label">Etkinlik başlığı</label>
+                    <input name="title" value="@defaultTitle" class="mlh-input" placeholder="Toplantı / Görüşme" required />
+                </div>
+                <div class="mlh-field-row">
+                    <div>
+                        <label class="mlh-label">Başlangıç</label>
+                        <input type="datetime-local" name="startLocal" value="@defaultStart.ToString("yyyy-MM-ddTHH:mm")" class="mlh-input" required />
+                    </div>
+                    <div>
+                        <label class="mlh-label">Bitiş</label>
+                        <input type="datetime-local" name="endLocal" value="@defaultEnd.ToString("yyyy-MM-ddTHH:mm")" class="mlh-input" required />
+                    </div>
+                </div>
+                <div class="mlh-field-row">
+                    <div>
+                        <label class="mlh-label">Kategori</label>
+                        <select name="category" class="mlh-input">
+                            <option value="@EventCategory.Work" selected="@(defaultCategory == EventCategory.Work)">İş</option>
+                            <option value="@EventCategory.Family" selected="@(defaultCategory == EventCategory.Family)">Aile</option>
+                            <option value="@EventCategory.Personal" selected="@(defaultCategory == EventCategory.Personal)">Kişisel</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mlh-label">Hatırlatma (dk önce)</label>
+                        <input type="number" name="reminderMinutesBefore" value="30" class="mlh-input" />
+                    </div>
+                </div>
+                <input name="location" class="mlh-input" placeholder="Yer (isteğe bağlı)" />
+                <textarea name="notes" class="mlh-textarea" rows="2" placeholder="Notlar..."></textarea>
+                <button type="submit" class="mlh-btn-primary">Etkinliği Kaydet</button>
+            </form>
+        </div>
+
+        <!-- Harici Takvim Eşitleme (FR-TAK-07) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Harici Takvim Eşitle (.ics)</h2>
+            </div>
+            <form asp-action="SyncIcs" method="post" enctype="multipart/form-data" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input name="sourceName" value="Kurum Takvimi" class="mlh-input" required />
+                <input type="file" name="icsFile" accept=".ics" class="mlh-file-input" />
+                <textarea name="icsText" class="mlh-textarea" rows="2" placeholder="veya .ics içeriğini yapıştırın..."></textarea>
+                <button type="submit" class="mlh-btn-outline">Eşitlemeyi Çalıştır</button>
+            </form>
+        </div>
+    </div>
+</section>

@@ -1,23 +1,450 @@
+@model MyLifeHub.Application.Modules.Finance.FinanceDashboardDto
+@using System.Globalization
+@using System.Text.Json
+@using MyLifeHub.Application.Modules.Finance
+@using MyLifeHub.Domain.Modules.Finance
 @{
     ViewData["Title"] = "Finans ve Üyelikler";
+    var trCulture = new CultureInfo("tr-TR");
+    var preview = ViewData["StatementPreview"] as StatementPreviewResult;
+    var feedback = ViewData["Feedback"] as string;
+    var isError = ViewData["IsError"] as bool? ?? false;
+    var primaryTry = Model.CurrencySummaries.FirstOrDefault(s => s.Currency == "TRY");
+    var maxTrend = Model.ThreeMonthTrend.Count > 0 ? Math.Max(1m, Model.ThreeMonthTrend.Max(t => t.NetTrySpending)) : 1m;
+    var categories = new[] { "Market", "Eğitim", "Ulaşım", "Üyelikler", "Sağlık", "Faturalar", "Yeme-İçme", "Diğer" };
 }
 
 <div class="mlh-page-header">
     <div>
         <h1>Finans ve Üyelikler</h1>
-        <p class="mlh-muted">Aylık harcama, abonelikler ve yaklaşan yenilemeler.</p>
+        <p class="mlh-muted">Aylık harcama, iadeler, bütçe limitleri, abonelikler ve yaklaşan yenilemeler.</p>
     </div>
-    <span class="mlh-badge">Hafta 2 · Modül 2</span>
+    <div class="mlh-header-actions">
+        <form asp-action="LoadSample" method="post" class="mlh-inline-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="mlh-btn-outline">Örnek 3 aylık ekstre yükle</button>
+        </form>
+    </div>
 </div>
 
-<div class="mlh-card">
-    <div class="mlh-card-header">
-        <h2>Geliştirilecek SRS Gereksinimleri (FR-FIN-01 .. FR-FIN-08)</h2>
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <div class="mlh-alert @(isError ? "is-error" : "is-success")" role="status">@feedback</div>
+}
+
+@if (Model.Alerts.Count > 0)
+{
+    <div class="mlh-alert is-error" style="background:#fff7e6;border-color:#efd296;color:#7a4e0b;">
+        <strong>🔔 Üyelik ve Yenileme Bildirimleri:</strong>
+        <ul style="margin:6px 0 0;padding-left:18px;">
+            @foreach (var alert in Model.Alerts)
+            {
+                <li>@alert.Message (Tarih: @alert.NextRenewalDate.ToString("dd.MM.yyyy"))</li>
+            }
+        </ul>
     </div>
-    <ul class="mlh-checklist">
-        <li><strong>FR-FIN-01 / 02:</strong> CSV, Excel ve bankaya özgü PDF ekstre önizleme, satır doğrulama ve mükerrer işlem engelleme.</li>
-        <li><strong>FR-FIN-03 / 04:</strong> Harcama kategori önerisi, kullanıcı düzeltmesi, harcama/iade ayrımı ve para birimi bazında net toplam.</li>
-        <li><strong>FR-FIN-05:</strong> 3 ardışık dönemde tekrarlanan ödemelerden üyelik önerisi ve anomali tespiti.</li>
-        <li><strong>FR-FIN-06 / 07:</strong> Üyelik yenileme hatırlatmaları ve kategori bazlı aylık bütçe aşım uyarıları.</li>
-    </ul>
-</div>
+}
+
+@if (preview is not null)
+{
+    <section class="mlh-card" style="margin-bottom:20px;border-color:#93c5ae;">
+        <div class="mlh-card-header">
+            <h2>Ekstre Önizleme: @preview.FileName (@preview.AccountName)</h2>
+            @if (preview.IsDuplicateFileForAccount)
+            {
+                <span class="mlh-badge is-draft">⚠ Bu dosya bu hesaba daha önce aktarılmış (FR-FIN-02)</span>
+            }
+        </div>
+
+        @if (preview.InvalidRows.Count > 0)
+        {
+            <div class="mlh-alert is-error">
+                <strong>Geçersiz Satırlar (@preview.InvalidRows.Count) — Yalnızca geçerli satırlar onaylanabilir:</strong>
+                <ul style="margin:6px 0 0;padding-left:18px;">
+                    @foreach (var inv in preview.InvalidRows)
+                    {
+                        <li><strong>Satır @inv.RowNumber:</strong> @inv.ErrorReason <span class="mlh-muted">(@inv.RawContent)</span></li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (preview.ValidRows.Count > 0)
+        {
+            <div style="overflow-x:auto;">
+                <table class="mlh-table">
+                    <thead>
+                        <tr>
+                            <th>Satır</th>
+                            <th>Tarih</th>
+                            <th>Açıklama</th>
+                            <th>Tür</th>
+                            <th>Önerilen Kategori</th>
+                            <th>Tutar</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in preview.ValidRows)
+                        {
+                            <tr>
+                                <td>#@r.RowNumber</td>
+                                <td>@r.TransactionDate.ToString("dd.MM.yyyy")</td>
+                                <td>@r.Description</td>
+                                <td>@(r.IsRefund ? "İade" : "Harcama")</td>
+                                <td><span class="mlh-chip">@r.SuggestedCategory</span></td>
+                                <td><strong>@r.Amount.ToString("N2", trCulture) @r.Currency</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-action="CommitPreview" method="post" style="margin-top:12px;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="accountName" value="@preview.AccountName" />
+                <input type="hidden" name="fileName" value="@preview.FileName" />
+                <input type="hidden" name="fileHash" value="@preview.FileHash" />
+                <input type="hidden" name="validRowsJson" value="@JsonSerializer.Serialize(preview.ValidRows)" />
+                <button type="submit" class="mlh-btn-primary" @(preview.IsDuplicateFileForAccount ? "disabled" : "")>
+                    Yalnızca Geçerli Satırları Onayla ve Aktar (@preview.ValidRows.Count)
+                </button>
+            </form>
+        }
+    </section>
+}
+
+<section class="mlh-studio-grid">
+    <!-- SOL SÜTUN: Aylık Net Harcama, Harcama Dağılımı & Bütçe, İşlemler -->
+    <div class="mlh-studio-left">
+        <!-- Koyu Özet Kartı (PDF Sayfa 3 ile uyumlu) -->
+        <div class="mlh-hero" style="padding:26px 28px;margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <div class="mlh-hero-date">AYLIK NET HARCAMA · @Model.SelectedMonthLabel.ToUpper(trCulture)</div>
+                    <div style="font-size:2.2rem;font-weight:700;font-family:Georgia,serif;">
+                        @((primaryTry?.NetSpending ?? 0m).ToString("N2", trCulture)) ₺
+                    </div>
+                    @if (primaryTry is not null)
+                    {
+                        <div class="mlh-hero-subtitle" style="margin:4px 0 0;font-size:0.88rem;">
+                            Harcama: @primaryTry.GrossSpending.ToString("N2", trCulture) ₺ · İade: @primaryTry.TotalRefunds.ToString("N2", trCulture) ₺
+                        </div>
+                    }
+                    @foreach (var other in Model.CurrencySummaries.Where(c => c.Currency != "TRY"))
+                    {
+                        <div class="mlh-hero-subtitle" style="margin:4px 0 0;font-size:0.86rem;color:#bfe4d5;">
+                            @other.Currency: Net @other.NetSpending.ToString("N2", trCulture) @other.Currency (Harcama @other.GrossSpending.ToString("N2", trCulture) / İade @other.TotalRefunds.ToString("N2", trCulture))
+                        </div>
+                    }
+                </div>
+                <form method="get" style="display:flex;gap:6px;align-items:center;">
+                    <select name="month" class="mlh-input" style="width:auto;padding:5px 10px;">
+                        @for (var m = 1; m <= 12; m++)
+                        {
+                            <option value="@m" selected="@(m == Model.SelectedMonth)">@trCulture.DateTimeFormat.GetMonthName(m)</option>
+                        }
+                    </select>
+                    <input type="number" name="year" value="@Model.SelectedYear" class="mlh-input" style="width:84px;padding:5px 8px;" />
+                    <button type="submit" class="mlh-ask-btn">Göster</button>
+                </form>
+            </div>
+
+            <div class="mlh-trend-bars">
+                @foreach (var point in Model.ThreeMonthTrend)
+                {
+                    var pct = (int)Math.Round(point.NetTrySpending / maxTrend * 100m);
+                    <div class="mlh-trend-col">
+                        <div class="mlh-trend-track">
+                            <div class="mlh-trend-fill @(point.IsSelected ? "is-selected" : "")" style="height:@(Math.Max(8, pct))%;"></div>
+                        </div>
+                        <div class="mlh-trend-label">@point.MonthLabel</div>
+                        <div class="mlh-trend-val">@point.NetTrySpending.ToString("N0", trCulture) ₺</div>
+                    </div>
+                }
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;">
+                <div style="background:rgba(255,255,255,0.08);padding:10px 14px;border-radius:10px;">
+                    <div style="font-size:0.78rem;opacity:0.8;">Düzenli aylık ödemeler</div>
+                    <div style="font-weight:700;font-size:1.05rem;">@Model.MonthlyRecurringTryTotal.ToString("N2", trCulture) ₺</div>
+                </div>
+                <div style="background:rgba(255,255,255,0.08);padding:10px 14px;border-radius:10px;">
+                    <div style="font-size:0.78rem;opacity:0.8;">Aktif üyelik</div>
+                    <div style="font-weight:700;font-size:1.05rem;">@Model.ActiveSubscriptionCount</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Harcama Dağılımı & Bütçe Uyarıları (FR-FIN-03, FR-FIN-07) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Harcama dağılımı ve bütçe limitleri</h2>
+                <span class="mlh-muted">@Model.SelectedMonthLabel</span>
+            </div>
+
+            @if (Model.CategoryBreakdowns.Count == 0)
+            {
+                <p class="mlh-muted">Seçili ay için henüz harcama kaydı bulunmuyor.</p>
+            }
+            else
+            {
+                var maxCat = Math.Max(1m, Model.CategoryBreakdowns.Max(c => c.NetAmount));
+                <div class="mlh-list">
+                    @foreach (var cat in Model.CategoryBreakdowns)
+                    {
+                        var barPct = (int)Math.Min(100m, Math.Round(Math.Max(0, cat.NetAmount) / (cat.BudgetLimit ?? maxCat) * 100m));
+                        <div style="padding:10px 0;border-bottom:1px solid #eef2f6;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                                <strong>@cat.Category (@cat.Currency)</strong>
+                                <span>
+                                    <strong>@cat.NetAmount.ToString("N2", trCulture) @cat.Currency</strong>
+                                    @if (cat.BudgetLimit.HasValue)
+                                    {
+                                        <span class="mlh-muted">/ Limit: @cat.BudgetLimit.Value.ToString("N2", trCulture) @cat.Currency</span>
+                                    }
+                                </span>
+                            </div>
+                            <div class="mlh-progress-track">
+                                <div class="mlh-progress-fill @(cat.IsOverBudget ? "is-over" : "")" style="width:@barPct%;"></div>
+                            </div>
+                            @if (cat.IsOverBudget && cat.OverrunAmount.HasValue)
+                            {
+                                <div style="color:#a12822;font-size:0.84rem;font-weight:600;margin-top:4px;">
+                                    ⚠ Bütçe aşımı: @cat.OverrunAmount.Value.ToString("N2", trCulture) @cat.Currency aşım (Kategori toplamı: @cat.NetAmount.ToString("N2", trCulture) @cat.Currency)
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            <form asp-action="SetBudget" method="post" class="mlh-field-row" style="margin-top:14px;align-items:end;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="year" value="@Model.SelectedYear" />
+                <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                <div>
+                    <label class="mlh-label">Kategori bütçesi</label>
+                    <select name="category" class="mlh-input">
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="mlh-label">Aylık limit (₺)</label>
+                    <input type="number" step="0.01" name="monthlyLimit" class="mlh-input" placeholder="4000" required />
+                </div>
+                <button type="submit" class="mlh-btn-outline">Limiti kaydet</button>
+            </form>
+        </div>
+
+        <!-- İşlem Listesi ve Kategori Düzeltme (FR-FIN-03, FR-FIN-04) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Ay içi işlemler (@Model.Transactions.Count)</h2>
+                <span class="mlh-muted">Kategori değiştirilebilir</span>
+            </div>
+            @if (Model.Transactions.Count == 0)
+            {
+                <p class="mlh-muted">Seçili ayda işlem bulunmuyor.</p>
+            }
+            else
+            {
+                <div class="mlh-list">
+                    @foreach (var tx in Model.Transactions)
+                    {
+                        <div class="mlh-work-row">
+                            <div>
+                                <div class="mlh-row-title">
+                                    @tx.Description
+                                    @if (tx.IsRefund)
+                                    {
+                                        <span class="mlh-badge" style="padding:2px 8px;font-size:0.72rem;">İade</span>
+                                    }
+                                </div>
+                                <div class="mlh-row-sub">@tx.TransactionDate.ToString("dd.MM.yyyy") · @tx.AccountName · <strong>@tx.Amount.ToString("N2", trCulture) @tx.Currency</strong></div>
+                            </div>
+                            <div class="mlh-work-actions">
+                                <form asp-action="UpdateCategory" method="post" class="mlh-inline-form" style="display:inline-flex;gap:4px;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="transactionId" value="@tx.Id" />
+                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                    <select name="newCategory" class="mlh-input" style="padding:4px 8px;font-size:0.8rem;width:auto;">
+                                        @foreach (var c in categories)
+                                        {
+                                            <option value="@c" selected="@(c == tx.Category)">@c</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="mlh-mini-btn">Güncelle</button>
+                                </form>
+                                <form asp-action="DeleteTransaction" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="transactionId" value="@tx.Id" />
+                                    <input type="hidden" name="year" value="@Model.SelectedYear" />
+                                    <input type="hidden" name="month" value="@Model.SelectedMonth" />
+                                    <button type="submit" class="mlh-mini-btn is-danger" title="Sil">✕</button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- SAĞ SÜTUN: Ekstre İçe Aktar + Manuel İşlem + Tekrarlayan Öneriler + Üyelikler -->
+    <div class="mlh-studio-right">
+        <!-- Ekstre İçe Aktar (FR-FIN-01, FR-FIN-02, FR-FIN-08) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Ekstre İçe Aktar</h2>
+                <span class="mlh-muted">CSV · XLSX · PDF</span>
+            </div>
+            <form asp-action="PreviewStatement" method="post" enctype="multipart/form-data" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="mlh-label" for="accountName">Hesap / Kart Adı</label>
+                    <input id="accountName" name="accountName" value="Ana Kart" class="mlh-input" required />
+                </div>
+                <div class="mlh-upload-box" style="margin-bottom:0;">
+                    <div class="mlh-upload-title">Ekstre dosyası seçin (max 20 MB)</div>
+                    <input type="file" name="statementFile" accept=".csv,.xlsx,.pdf" class="mlh-file-input" required />
+                </div>
+                <button type="submit" class="mlh-btn-primary">İçe Aktarmadan Önce Önizle</button>
+            </form>
+        </div>
+
+        <!-- Tekrarlayan Ödeme & Anomali Önerileri (FR-FIN-05) -->
+        <div class="mlh-proposal-card">
+            <div class="mlh-proposal-kicker">TEKRARLAYAN ÖDEME TESPİTİ (FR-FIN-05)</div>
+            @if (Model.SubscriptionProposals.Count == 0)
+            {
+                <h3 class="mlh-proposal-title">Bekleyen üyelik önerisi yok</h3>
+                <p class="mlh-proposal-desc">3 ardışık dönemde tekrarlayan yeni bir ödeme tespit edildiğinde burada listelenir.</p>
+            }
+            else
+            {
+                foreach (var prop in Model.SubscriptionProposals)
+                {
+                    <div style="background:#fff;border:1px solid #c3e2d3;border-radius:10px;padding:12px;margin-top:8px;">
+                        <div class="mlh-row-title">@prop.DisplayName · @prop.TypicalAmount.ToString("N2", trCulture) @prop.Currency</div>
+                        <div class="mlh-row-sub">@prop.ConsecutiveMonthsCount ardışık aylık dönemde tekrarlandı (@prop.MatchedTransactions.Count işlem).</div>
+                        @if (prop.HasAnomaly && !string.IsNullOrWhiteSpace(prop.AnomalyMessage))
+                        {
+                            <div style="color:#a12822;font-size:0.82rem;font-weight:600;margin-top:4px;">⚠ Anomali: @prop.AnomalyMessage</div>
+                        }
+                        <form asp-action="ApproveProposal" method="post" class="mlh-field-row" style="margin-top:8px;align-items:end;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="providerKey" value="@prop.ProviderKey" />
+                            <input type="hidden" name="displayName" value="@prop.DisplayName" />
+                            <input type="hidden" name="amount" value="@prop.TypicalAmount.ToString(CultureInfo.InvariantCulture)" />
+                            <input type="hidden" name="currency" value="@prop.Currency" />
+                            <div>
+                                <label class="mlh-label" style="font-size:0.78rem;">Yenileme tarihi</label>
+                                <input type="date" name="nextRenewalDate" value="@DateOnly.FromDateTime(DateTime.Today.AddDays(3)).ToString("yyyy-MM-dd")" class="mlh-input" style="padding:5px 8px;" required />
+                            </div>
+                            <button type="submit" class="mlh-btn-primary" style="padding:7px 12px;font-size:0.82rem;">Üyeliği onayla</button>
+                        </form>
+                    </div>
+                }
+            }
+        </div>
+
+        <!-- Üyelik Yönetimi (FR-FIN-06) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Üyelikler (@Model.Subscriptions.Count)</h2>
+            </div>
+            @if (Model.Subscriptions.Count > 0)
+            {
+                <div class="mlh-list" style="margin-bottom:14px;">
+                    @foreach (var sub in Model.Subscriptions)
+                    {
+                        <div class="mlh-list-row">
+                            <div>
+                                <div class="mlh-row-title">@sub.Name · @sub.Amount.ToString("N2", trCulture) @sub.Currency</div>
+                                <div class="mlh-row-sub">Yenileme: @sub.NextRenewalDate.ToString("dd.MM.yyyy") · @sub.ReminderDaysBefore gün önce uyar · <strong>@sub.Status</strong></div>
+                            </div>
+                            @if (sub.Status == SubscriptionStatus.Active)
+                            {
+                                <form asp-action="SaveSubscription" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="Id" value="@sub.Id" />
+                                    <input type="hidden" name="Name" value="@sub.Name" />
+                                    <input type="hidden" name="Amount" value="@sub.Amount.ToString(CultureInfo.InvariantCulture)" />
+                                    <input type="hidden" name="Currency" value="@sub.Currency" />
+                                    <input type="hidden" name="NextRenewalDate" value="@sub.NextRenewalDate.ToString("yyyy-MM-dd")" />
+                                    <input type="hidden" name="ReminderDaysBefore" value="@sub.ReminderDaysBefore" />
+                                    <input type="hidden" name="Status" value="@SubscriptionStatus.Cancelled" />
+                                    <button type="submit" class="mlh-mini-btn is-danger">İptal et</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            <form asp-action="SaveSubscription" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input name="Name" class="mlh-input" placeholder="Yeni üyelik adı (ör. Bulut Depolama)" required />
+                <div class="mlh-field-row">
+                    <input type="number" step="0.01" name="Amount" class="mlh-input" placeholder="Tutar" required />
+                    <select name="Currency" class="mlh-input">
+                        <option value="TRY">TRY</option>
+                        <option value="USD">USD</option>
+                        <option value="EUR">EUR</option>
+                    </select>
+                </div>
+                <div class="mlh-field-row">
+                    <div>
+                        <label class="mlh-label">Yenileme</label>
+                        <input type="date" name="NextRenewalDate" value="@DateOnly.FromDateTime(DateTime.Today.AddDays(3)).ToString("yyyy-MM-dd")" class="mlh-input" required />
+                    </div>
+                    <div>
+                        <label class="mlh-label">Uyarı (gün önce)</label>
+                        <input type="number" name="ReminderDaysBefore" value="3" class="mlh-input" />
+                    </div>
+                </div>
+                <input type="hidden" name="Status" value="@SubscriptionStatus.Active" />
+                <button type="submit" class="mlh-btn-outline">+ Üyelik ekle</button>
+            </form>
+        </div>
+
+        <!-- Elle Harcama / İade Ekle -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Elle İşlem Ekle</h2>
+            </div>
+            <form asp-action="AddTransaction" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <input name="Description" class="mlh-input" placeholder="Açıklama (ör. Migros Market)" required />
+                <div class="mlh-field-row">
+                    <input type="number" step="0.01" name="Amount" class="mlh-input" placeholder="Tutar" required />
+                    <select name="Currency" class="mlh-input">
+                        <option value="TRY">TRY</option>
+                        <option value="USD">USD</option>
+                        <option value="EUR">EUR</option>
+                    </select>
+                </div>
+                <div class="mlh-field-row">
+                    <input type="date" name="TransactionDate" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" class="mlh-input" required />
+                    <select name="Category" class="mlh-input">
+                        <option value="">Otomatik öner</option>
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                </div>
+                <label class="mlh-check-row">
+                    <input type="checkbox" name="IsRefund" value="true" />
+                    <span>Bu işlem bir iadedir</span>
+                </label>
+                <input type="hidden" name="AccountName" value="Ana Kart" />
+                <button type="submit" class="mlh-btn-outline">İşlemi kaydet</button>
+            </form>
+        </div>
+    </div>
+</section>

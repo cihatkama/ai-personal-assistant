@@ -52,6 +52,38 @@ public sealed partial class EfWebsiteStudioService : IWebsiteStudioService
     public async Task<WebsiteStudioState> GetStudioStateAsync(CancellationToken cancellationToken = default)
     {
         var (_, state) = await LoadOrSeedForCurrentUserAsync(cancellationToken);
+
+        // KT-02: Modül 5'te (Kişisel Bilgi Merkezi) 'Paylaşılabilir' işaretlenen kayıtları otomatik yayın önerisi olarak bağla
+        var ownerId = _currentUser.UserId;
+        var shareableArchives = await _db.ArchiveItems
+            .AsNoTracking()
+            .Where(a => a.OwnerUserId == ownerId && !a.IsDeleted && a.IsShareable)
+            .OrderByDescending(a => a.EventStartDate)
+            .ToListAsync(cancellationToken);
+
+        foreach (var arch in shareableArchives)
+        {
+            var alreadyExists = state.ShareableRecords.Any(r =>
+                r.Id == arch.Id || string.Equals(r.Title, arch.Title, StringComparison.OrdinalIgnoreCase));
+            if (alreadyExists) continue;
+
+            var dateLabel = arch.EventStartDate?.ToString("MMMM yyyy", new CultureInfo("tr-TR")) ?? "Güncel";
+            state.ShareableRecords.Insert(0, new ShareableSourceRecord
+            {
+                Id = arch.Id,
+                Title = arch.Title,
+                RecordType = arch.CollectionName,
+                DateLabel = dateLabel,
+                RawDescription = arch.ContentSummary ?? arch.Title,
+                SuggestedHeadline = $"{arch.Title} — {arch.CollectionName} Güncellemesi",
+                SuggestedSummary = arch.ContentSummary ?? $"{dateLabel} dönemine ait paylaşılabilir çalışma.",
+                SourceLink = $"/Knowledge?highlight={arch.Id}",
+                IsShareable = true,
+                IsAppliedToDraft = state.Draft.SelectedWorks.Any(w =>
+                    string.Equals(w.SourceReference, arch.Title, StringComparison.OrdinalIgnoreCase))
+            });
+        }
+
         return Clone(state);
     }
 
@@ -295,6 +327,29 @@ public sealed partial class EfWebsiteStudioService : IWebsiteStudioService
     {
         var (record, state) = await LoadOrSeedForCurrentUserAsync(cancellationToken);
         var item = state.ShareableRecords.FirstOrDefault(r => r.Id == recordId);
+
+        // KT-02: Arşivden gelen paylaşılabilir kayıt doğrudan ID ile gelmişse arşivi kontrol et
+        if (item is null)
+        {
+            var arch = await _db.ArchiveItems.AsNoTracking().FirstOrDefaultAsync(
+                a => a.Id == recordId && a.OwnerUserId == _currentUser.UserId && !a.IsDeleted && a.IsShareable,
+                cancellationToken);
+            if (arch is not null)
+            {
+                item = new ShareableSourceRecord
+                {
+                    Id = arch.Id,
+                    Title = arch.Title,
+                    RecordType = arch.CollectionName,
+                    DateLabel = arch.EventStartDate?.ToString("MMMM yyyy", new CultureInfo("tr-TR")) ?? "Güncel",
+                    SuggestedHeadline = arch.Title,
+                    SuggestedSummary = arch.ContentSummary ?? arch.Title,
+                    SourceLink = $"/Knowledge?highlight={arch.Id}",
+                    IsShareable = true
+                };
+            }
+        }
+
         if (item is null)
         {
             return new WebsiteOperationResult(false, "Paylaşılabilir kayıt bulunamadı.");

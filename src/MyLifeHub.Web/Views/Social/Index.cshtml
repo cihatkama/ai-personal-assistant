@@ -1,23 +1,299 @@
+@model MyLifeHub.Application.Modules.Social.SocialDashboardDto
+@using System.Globalization
+@using MyLifeHub.Application.Modules.Social
+@using MyLifeHub.Domain.Modules.Social
 @{
     ViewData["Title"] = "Aile ve Sosyal Yaşam";
+    var trCulture = new CultureInfo("tr-TR");
+    var feedback = ViewData["Feedback"] as string;
+    var isError = ViewData["IsError"] as bool? ?? false;
+    var freeSlots = ViewData["FreeSlots"] as List<FreeTimeSlotDto>;
+    var suggestedDateId = ViewData["SuggestedDateId"] as Guid?;
+    var messageDraft = ViewData["MessageDraft"] as string;
+    var messageDraftInfo = ViewData["MessageDraftInfo"] as string;
 }
 
 <div class="mlh-page-header">
     <div>
         <h1>Aile ve Sosyal Yaşam</h1>
-        <p class="mlh-muted">Önemli günleri, buluşmaları ve yakın çevrenizi takip edin.</p>
+        <p class="mlh-muted">Önemli günleri (30 gün), görüşme notlarını, yakın çevrenizi ve yapay zekâ mesaj taslaklarını yönetin.</p>
     </div>
-    <span class="mlh-badge">Hafta 3 · Modül 3</span>
+    <div class="mlh-header-actions">
+        <form asp-action="LoadSample" method="post" class="mlh-inline-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="mlh-btn-outline">Örnek sosyal verileri yükle</button>
+        </form>
+    </div>
 </div>
 
-<div class="mlh-card">
-    <div class="mlh-card-header">
-        <h2>Geliştirilecek SRS Gereksinimleri (FR-SOS-01 .. FR-SOS-06)</h2>
+@if (!string.IsNullOrWhiteSpace(feedback))
+{
+    <div class="mlh-alert @(isError ? "is-error" : "is-success")" role="status">@feedback</div>
+}
+
+@if (Model.DueNotifications.Count > 0)
+{
+    <div class="mlh-alert" style="background:#fff7e6;border:1px solid #efd296;color:#7a4e0b;">
+        <strong>🔔 Yaklaşan Önemli Gün Hatırlatmaları:</strong>
+        <ul style="margin:6px 0 0;padding-left:18px;">
+            @foreach (var n in Model.DueNotifications)
+            {
+                <li><strong>@n.Title</strong> (@n.ContactFullName) — @n.OccurrenceDate.ToString("dd MMMM yyyy", trCulture) (@n.DaysRemaining gün kaldı)</li>
+            }
+        </ul>
     </div>
-    <ul class="mlh-checklist">
-        <li><strong>FR-SOS-01:</strong> Yakın çevre kişi kartları (ekleme, düzenleme, özel not, arşivleme).</li>
-        <li><strong>FR-SOS-02 / 03:</strong> Doğum günü ve yıldönümü takibi (tek seferlik / yıllık), önümüzdeki 30 gün görünümü ve bildirimler.</li>
-        <li><strong>FR-SOS-04:</strong> Görüşme notları ve geçmiş etkinlik bağlantıları.</li>
-        <li><strong>FR-SOS-05 / 06:</strong> Takvime göre boş zaman önerisi, buluşma taslağı ve Gemini destekli düzenlenebilir mesaj taslağı.</li>
-    </ul>
-</div>
+}
+
+<section class="mlh-studio-grid">
+    <!-- SOL SÜTUN: Önümüzdeki 30 Gün + Boş Zaman Önerisi + Görüşme Notları -->
+    <div class="mlh-studio-left">
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Önemli günler</h2>
+                <span class="mlh-badge" style="background:var(--mlh-amber-soft);color:#935f12;">Önümüzdeki 30 gün</span>
+            </div>
+
+            @if (Model.Upcoming30Days.Count == 0)
+            {
+                <p class="mlh-muted">Önümüzdeki 30 gün içinde kayıtlı önemli gün bulunmuyor.</p>
+            }
+            else
+            {
+                <div class="mlh-list">
+                    @foreach (var item in Model.Upcoming30Days)
+                    {
+                        <div class="mlh-work-row">
+                            <div style="display:flex;gap:12px;align-items:center;">
+                                <div class="mlh-date-pill">
+                                    <div style="font-size:1rem;font-weight:700;">@item.OccurrenceDate.Day</div>
+                                    <div style="font-size:0.68rem;text-transform:uppercase;">@item.OccurrenceDate.ToString("MMM", trCulture)</div>
+                                </div>
+                                <div>
+                                    <div class="mlh-row-title">@item.Title · @item.ContactFullName</div>
+                                    <div class="mlh-row-sub">
+                                        @item.OccurrenceDate.ToString("dddd", trCulture) · @item.DaysRemaining gün kaldı ·
+                                        @(item.Recurrence == ImportantDateRecurrence.Yearly ? "Yıllık tekrar" : "Tek seferlik")
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mlh-work-actions">
+                                <a asp-action="Index" asp-route-suggestForDateId="@item.ImportantDateId" class="mlh-mini-btn is-active" style="text-decoration:none;">
+                                    Boş saat öner
+                                </a>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (freeSlots is not null && suggestedDateId.HasValue)
+            {
+                <div class="mlh-proposal-card" style="margin-top:16px;">
+                    <div class="mlh-proposal-kicker">TAKVİME GÖRE BOŞ ZAMAN ÖNERİSİ (FR-SOS-05 / KT-04)</div>
+                    @if (freeSlots.Count == 0)
+                    {
+                        <p class="mlh-proposal-desc">Bu gün için uygun boş saat bulunamadı.</p>
+                    }
+                    else
+                    {
+                        <p class="mlh-proposal-desc">Dolu saatler elendi. Bir aralık seçtiğinizde "Aile" kategorisinde takvim etkinliği oluşturulur:</p>
+                        <div class="mlh-list">
+                            @foreach (var slot in freeSlots)
+                            {
+                                <form asp-action="CreateMeetingFromSlot" method="post" class="mlh-list-row" style="background:#fff;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="importantDateId" value="@suggestedDateId.Value" />
+                                    <input type="hidden" name="startLocal" value="@slot.StartLocal.ToString("o")" />
+                                    <input type="hidden" name="endLocal" value="@slot.EndLocal.ToString("o")" />
+                                    <span class="mlh-row-title">@slot.Label</span>
+                                    <button type="submit" class="mlh-btn-primary" style="padding:6px 12px;font-size:0.82rem;">Aile planı olarak kaydet</button>
+                                </form>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Görüşme Notları ve Geçmiş Etkinlik Bağlantıları (FR-SOS-04) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Görüşme notları ve etkinlik bağlantıları</h2>
+            </div>
+            @if (Model.MeetingNotes.Count > 0)
+            {
+                <div class="mlh-list" style="margin-bottom:14px;">
+                    @foreach (var note in Model.MeetingNotes)
+                    {
+                        <div class="mlh-list-row">
+                            <div>
+                                <div class="mlh-row-title">@note.Title · @note.ContactName</div>
+                                <div class="mlh-row-sub">@note.MeetingDate.ToString("dd MMMM yyyy", trCulture)
+                                    @if (!string.IsNullOrWhiteSpace(note.LinkedEventTitle))
+                                    {
+                                        <text> · Bağlı etkinlik: <a asp-controller="Calendar" asp-action="Index" asp-route-date="@note.MeetingDate.ToString("yyyy-MM-dd")">@note.LinkedEventTitle</a></text>
+                                    }
+                                </div>
+                                <div class="mlh-row-sub" style="margin-top:4px;">@note.Notes</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (Model.ActiveContacts.Count > 0)
+            {
+                <form asp-action="AddMeetingNote" method="post" class="mlh-form-grid">
+                    @Html.AntiForgeryToken()
+                    <div class="mlh-field-row">
+                        <select name="ContactPersonId" class="mlh-input" required>
+                            @foreach (var c in Model.ActiveContacts)
+                            {
+                                <option value="@c.Id">@c.FullName (@c.Relationship)</option>
+                            }
+                        </select>
+                        <select name="LinkedCalendarEventId" class="mlh-input">
+                            <option value="">(İsteğe bağlı) Takvim etkinliği bağla</option>
+                            @foreach (var ev in Model.AvailableEventsForLinking)
+                            {
+                                <option value="@ev.Id">@ev.Title (@ev.StartAt.ToString("dd.MM.yyyy"))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mlh-field-row">
+                        <input name="Title" class="mlh-input" placeholder="Başlık (ör. Murat ile kahve)" required />
+                        <input type="date" name="MeetingDate" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" class="mlh-input" required />
+                    </div>
+                    <textarea name="Notes" class="mlh-textarea" rows="2" placeholder="Görüşme notları..."></textarea>
+                    <button type="submit" class="mlh-btn-outline">+ Görüşme notu kaydet</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <!-- SAĞ SÜTUN: Yakın Çevre Rehberi + Önemli Gün Ekle + AI Mesaj Taslağı -->
+    <div class="mlh-studio-right">
+        <!-- Yakın Çevrem (FR-SOS-01) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Yakın çevrem (@Model.ActiveContacts.Count kişi)</h2>
+            </div>
+
+            <div class="mlh-list" style="margin-bottom:14px;">
+                @foreach (var c in Model.ActiveContacts)
+                {
+                    <div class="mlh-list-row">
+                        <div>
+                            <div class="mlh-row-title">@c.FullName <span class="mlh-muted">· @c.Relationship</span></div>
+                            @if (!string.IsNullOrWhiteSpace(c.PrivateNotes))
+                            {
+                                <div class="mlh-row-sub">🔒 Özel not: @c.PrivateNotes</div>
+                            }
+                        </div>
+                        <form asp-action="ArchiveContact" method="post" class="mlh-inline-form">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="contactId" value="@c.Id" />
+                            <input type="hidden" name="isArchived" value="true" />
+                            <button type="submit" class="mlh-mini-btn">Arşivle</button>
+                        </form>
+                    </div>
+                }
+            </div>
+
+            @if (Model.ArchivedContacts.Count > 0)
+            {
+                <details class="mlh-details" style="margin-bottom:14px;">
+                    <summary>Arşivlenmiş kişiler (@Model.ArchivedContacts.Count)</summary>
+                    <div class="mlh-list" style="margin-top:8px;">
+                        @foreach (var ac in Model.ArchivedContacts)
+                        {
+                            <div class="mlh-list-row">
+                                <span>@ac.FullName (@ac.Relationship)</span>
+                                <form asp-action="ArchiveContact" method="post" class="mlh-inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="contactId" value="@ac.Id" />
+                                    <input type="hidden" name="isArchived" value="false" />
+                                    <button type="submit" class="mlh-mini-btn">Geri al</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                </details>
+            }
+
+            <form asp-action="SaveContact" method="post" class="mlh-form-grid">
+                @Html.AntiForgeryToken()
+                <div class="mlh-field-row">
+                    <input name="FullName" class="mlh-input" placeholder="Ad soyad" required />
+                    <input name="Relationship" class="mlh-input" placeholder="İlişki (Eşi, Arkadaşı...)" required />
+                </div>
+                <input name="PrivateNotes" class="mlh-input" placeholder="Özel not (AI'ya gönderilmez)" />
+                <button type="submit" class="mlh-btn-primary">+ Kişi ekle</button>
+            </form>
+        </div>
+
+        <!-- Önemli Gün Ekle (FR-SOS-02) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>Önemli gün bağla</h2>
+            </div>
+            @if (Model.ActiveContacts.Count == 0)
+            {
+                <p class="mlh-muted">Önce bir kişi ekleyin.</p>
+            }
+            else
+            {
+                <form asp-action="AddImportantDate" method="post" class="mlh-form-grid">
+                    @Html.AntiForgeryToken()
+                    <select name="ContactPersonId" class="mlh-input" required>
+                        @foreach (var c in Model.ActiveContacts)
+                        {
+                            <option value="@c.Id">@c.FullName</option>
+                        }
+                    </select>
+                    <input name="Title" class="mlh-input" placeholder="Örn: Doğum günü / Evlilik yıldönümü" required />
+                    <div class="mlh-field-row">
+                        <input type="date" name="Date" value="@DateOnly.FromDateTime(DateTime.Today.AddDays(7)).ToString("yyyy-MM-dd")" class="mlh-input" required />
+                        <select name="Recurrence" class="mlh-input">
+                            <option value="@ImportantDateRecurrence.Yearly">Yıllık tekrar</option>
+                            <option value="@ImportantDateRecurrence.OneTime">Tek seferlik</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mlh-label">Kaç gün önce bildirilsin?</label>
+                        <input type="number" name="ReminderDaysBefore" value="7" class="mlh-input" />
+                    </div>
+                    <button type="submit" class="mlh-btn-outline">Önemli günü kaydet</button>
+                </form>
+            }
+        </div>
+
+        <!-- AI Mesaj Taslağı (FR-SOS-06) -->
+        <div class="mlh-card">
+            <div class="mlh-card-header">
+                <h2>✨ Mesaj taslağı asistanı</h2>
+            </div>
+            @if (Model.ActiveContacts.Count > 0)
+            {
+                <form asp-action="GenerateMessageDraft" method="post" class="mlh-form-grid">
+                    @Html.AntiForgeryToken()
+                    <select name="contactId" class="mlh-input" required>
+                        @foreach (var c in Model.ActiveContacts)
+                        {
+                            <option value="@c.Id">@c.FullName (@c.Relationship)</option>
+                        }
+                    </select>
+                    <input name="occasion" class="mlh-input" value="Doğum günü" placeholder="Konu (Doğum günü, Yıldönümü, Kahve...)" required />
+                    <button type="submit" class="mlh-btn-outline">Düzenlenebilir taslak oluştur</button>
+                </form>
+            }
+            @if (!string.IsNullOrWhiteSpace(messageDraft))
+            {
+                <div style="margin-top:12px;">
+                    <div class="mlh-row-sub" style="margin-bottom:6px;">@messageDraftInfo</div>
+                    <textarea class="mlh-textarea" rows="4">@messageDraft</textarea>
+                </div>
+            }
+        </div>
+    </div>
+</section>

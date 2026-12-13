@@ -81,4 +81,24 @@ public sealed class WebsiteWebIntegrationTests : IClassFixture<WebApplicationFac
 
         Assert.Equal(HttpStatusCode.TooManyRequests, lastStatus);
     }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/Finance")]
+    [InlineData("/Social")]
+    [InlineData("/Calendar")]
+    [InlineData("/Knowledge")]
+    [InlineData("/Knowledge/DownloadAttachment?id=00000000-0000-0000-0000-000000000001")]
+    public async Task NFR_GUV_01_And_KT_06_UnauthenticatedUser_CannotAccessPrivateModulesOrAttachments(string path)
+    {
+        using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/Account/Login", response.Headers.Location?.ToString());
+    }
 }

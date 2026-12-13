@@ -4,9 +4,17 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyLifeHub.Application.Common.Interfaces;
 using MyLifeHub.Application.Common.Options;
+using MyLifeHub.Application.Modules.Calendar;
+using MyLifeHub.Application.Modules.Finance;
+using MyLifeHub.Application.Modules.Knowledge;
+using MyLifeHub.Application.Modules.Social;
 using MyLifeHub.Application.Modules.Website;
 using MyLifeHub.Infrastructure.AI;
+using MyLifeHub.Infrastructure.Calendar;
+using MyLifeHub.Infrastructure.Finance;
+using MyLifeHub.Infrastructure.Knowledge;
 using MyLifeHub.Infrastructure.Persistence;
+using MyLifeHub.Infrastructure.Social;
 using MyLifeHub.Infrastructure.Storage;
 using MyLifeHub.Infrastructure.Website;
 
@@ -60,6 +68,18 @@ public static class DependencyInjection
         services.AddSingleton<ICvParserService, CvParserService>();
         services.AddSingleton<IPublicCvGenerator, PublicCvDocxGenerator>();
         services.AddScoped<IWebsiteStudioService, EfWebsiteStudioService>();
+
+        // Modül 2: Finans ve Üyelikler
+        services.AddSingleton<IStatementParserService, StatementParserService>();
+        services.AddScoped<IFinanceService, EfFinanceService>();
+
+        // Modül 3 & 4: Aile/Sosyal ve Takvim
+        services.AddScoped<ICalendarService, EfCalendarService>();
+        services.AddScoped<ISocialService, EfSocialService>();
+
+        // Modül 5: Kişisel Bilgi Merkezi & OCR
+        services.AddScoped<IOcrService, LocalOcrService>();
+        services.AddScoped<IKnowledgeService, EfKnowledgeService>();
 
         services.AddHttpClient<IAiAssistantService, GeminiAiService>(client =>
         {

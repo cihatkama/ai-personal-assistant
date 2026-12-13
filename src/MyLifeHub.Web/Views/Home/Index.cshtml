@@ -1,11 +1,13 @@
 @model MyLifeHub.Application.Modules.Dashboard.DashboardSummaryDto
+@using System.Globalization
 @{
     ViewData["Title"] = "Bugün";
+    var trCulture = new CultureInfo("tr-TR");
 }
 
 <section class="mlh-hero">
     <div class="mlh-hero-content">
-        <div class="mlh-hero-date">@Model.CurrentDate.ToString("dd MMMM yyyy · dddd").ToUpperInvariant()</div>
+        <div class="mlh-hero-date">@Model.CurrentDate.ToString("dd MMMM yyyy · dddd", trCulture).ToUpper(trCulture)</div>
         <h1 class="mlh-hero-title">Merhaba, @Model.UserFirstName.</h1>
         <p class="mlh-hero-subtitle">Günün planını, önemli tarihleri ve bekleyen işleri tek yerden yönetin.</p>
         <a asp-controller="Calendar" asp-action="Index" class="mlh-hero-btn">Haftamı planla</a>
@@ -23,12 +25,19 @@
     <a asp-controller="Finance" asp-action="Index" class="mlh-kpi-card">
         <span class="mlh-kpi-icon is-mint">📊</span>
         <div>
-            <div class="mlh-kpi-value">@Model.MonthlyRenewalCount yenileme bu ay</div>
-            <div class="mlh-kpi-sub">Üyelikleri inceleyin</div>
+            <div class="mlh-kpi-value">@Model.MonthlyRenewalCount finans uyarısı</div>
+            <div class="mlh-kpi-sub">Üyelik ve yenilemeleri inceleyin</div>
+        </div>
+    </a>
+    <a asp-controller="Social" asp-action="Index" class="mlh-kpi-card">
+        <span class="mlh-kpi-icon is-amber">🎉</span>
+        <div>
+            <div class="mlh-kpi-value">@Model.UpcomingImportantDateCount önemli gün</div>
+            <div class="mlh-kpi-sub">Önümüzdeki 30 gün</div>
         </div>
     </a>
     <a asp-controller="Knowledge" asp-action="Index" class="mlh-kpi-card">
-        <span class="mlh-kpi-icon is-amber">🗂️</span>
+        <span class="mlh-kpi-icon">🗂️</span>
         <div>
             <div class="mlh-kpi-value">Kişisel arşiv</div>
             <div class="mlh-kpi-sub">Geçmişteki bir kaydı bulun</div>
@@ -40,36 +49,51 @@
     <div class="mlh-card">
         <div class="mlh-card-header">
             <h2>Bu haftanın ajandası</h2>
-            <span class="mlh-muted">Taslak görünüm</span>
+            <a asp-controller="Calendar" asp-action="Index" class="mlh-muted">Tüm takvim →</a>
         </div>
-        <div class="mlh-list">
-            @foreach (var item in Model.WeeklyAgenda)
-            {
-                <div class="mlh-list-row">
-                    <div>
-                        <div class="mlh-row-title">@item.Title</div>
-                        <div class="mlh-row-sub">@item.TimeLabel · @item.CategoryLabel</div>
+        @if (Model.WeeklyAgenda.Count == 0)
+        {
+            <p class="mlh-muted">Bu hafta için planlanmış etkinlik yok. Takvim modülünden etkinlik ekleyebilir veya örnek veri yükleyebilirsiniz.</p>
+        }
+        else
+        {
+            <div class="mlh-list">
+                @foreach (var item in Model.WeeklyAgenda)
+                {
+                    <div class="mlh-list-row">
+                        <div>
+                            <div class="mlh-row-title">@item.Title</div>
+                            <div class="mlh-row-sub">@item.TimeLabel · @item.CategoryLabel</div>
+                        </div>
                     </div>
-                </div>
-            }
-        </div>
+                }
+            </div>
+        }
     </div>
 
     <div class="mlh-card">
         <div class="mlh-card-header">
             <h2>İlgilenilecekler</h2>
+            <span class="mlh-muted">@Model.PendingActions.Count bildirim</span>
         </div>
-        <div class="mlh-list">
-            @foreach (var action in Model.PendingActions)
-            {
-                <a asp-controller="@action.TargetController" asp-action="Index" class="mlh-list-row is-clickable">
-                    <div>
-                        <div class="mlh-row-title">@action.Title</div>
-                        <div class="mlh-row-sub">@action.Subtitle</div>
-                    </div>
-                    <span class="mlh-arrow">→</span>
-                </a>
-            }
-        </div>
+        @if (Model.PendingActions.Count == 0)
+        {
+            <p class="mlh-muted">Bekleyen acil aksiyon bulunmuyor.</p>
+        }
+        else
+        {
+            <div class="mlh-list">
+                @foreach (var action in Model.PendingActions)
+                {
+                    <a asp-controller="@action.TargetController" asp-action="Index" class="mlh-list-row is-clickable">
+                        <div>
+                            <div class="mlh-row-title">@action.Title</div>
+                            <div class="mlh-row-sub">@action.Subtitle</div>
+                        </div>
+                        <span class="mlh-arrow">→</span>
+                    </a>
+                }
+            </div>
+        }
     </div>
 </section>
